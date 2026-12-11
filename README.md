@@ -29,14 +29,19 @@ Frame's controllers natively; what changed is in the [changelog](CHANGELOG.md).
 | Morrowind with or without Tribunal and Bloodmoon, from any Steam library | Soft menu text ([known issues](#known-issues)) |
 | Survives SteamOS updates that change FFmpeg or ICU (it carries its own) | |
 
-Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205): a build from scratch, the packaged release
-unpacked into a fresh directory, startup with the Frame controller profile accepted and no OpenXR errors,
-the upgrade of bindings saved by 1.0, loading a save outdoors (which crashed on SteamOS 0.5 until
-[patch 09](patches/09-depth-stencil-copy.patch)), and quitting cleanly from the menu and from inside the
-game. Those checks were run over SSH with the headset not worn; with it worn, the Frame controllers have
-been seen on their native profile. **Still to do before 1.1.0 is published:** the play test in the headset
-(every button of the new layout, a new game, a quit from inside the headset). Release 1.0 was tested on SteamOS 0.4.2 and 0.4.3
-with SteamVR 2.18.
+Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205):
+
+- Over SSH, headset not worn: a build from scratch; the packaged release unpacked into a fresh directory;
+  startup with the Frame controller profile accepted and no OpenXR errors; the upgrade of bindings saved by
+  1.0; loading a save outdoors, which crashed on SteamOS 0.5 until
+  [patch 09](patches/09-depth-stencil-copy.patch); quitting cleanly from the menu and from inside the game.
+- In the headset, from the Steam library: loading a save and walking around Pelagiad; a new game with its
+  intro video; opening a door with grip and A; B as back; jumping, attacking and swinging a weapon; both
+  bumpers; the trigger clicking in menus; the Steam button menu pausing the game; a quicksave; quitting.
+- Not yet tried in the headset: the D-pad quick keys, the Menu and View buttons, and the left-handed
+  layout.
+
+Release 1.0 was tested on SteamOS 0.4.2 and 0.4.3 with SteamVR 2.18.
 
 ## Screenshots
 

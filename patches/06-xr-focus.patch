@@ -23,7 +23,7 @@ index 43405c4..debf957 100644
      void checkSDLError(int ret)
      {
          if (ret != 0)
-@@ -236,6 +238,25 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
+@@ -236,6 +238,27 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
              mInputManager->update(frametime, false);
          }
  
@@ -35,11 +35,13 @@ index 43405c4..debf957 100644
 +            MWWorld::DateTimeManager& timeManager = *mWorld->getTimeManager();
 +            if (focusPauseTransition == MWVR::FocusPauseController::Transition::Pause)
 +            {
++                Log(Debug::Info) << "XR session has no input focus: pausing game time and sound";
 +                timeManager.pause(XRFocusPauseTag);
 +                mSoundManager->pauseSounds(MWSound::XRFocus);
 +            }
 +            else
 +            {
++                Log(Debug::Info) << "XR session has input focus again: resuming";
 +                timeManager.unpause(XRFocusPauseTag);
 +                mSoundManager->resumeSounds(MWSound::XRFocus);
 +            }

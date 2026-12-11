@@ -274,6 +274,20 @@ How it was found, for the next time a frame is slow for no visible reason:
   the `steamos` user is in. It was full of `mesa:st_draw_gallium (begin_ctx=…)` lines from `openmw_vr`,
   and `/proc/<pid>/fd` showed the game holding `trace_marker` open four times.
 
+### Two things that stop the game before it starts
+
+Both met on 2026-12-11 while trying a patch, both silent in the game's log, which ends with "Quitting
+peacefully" a few milliseconds after the settings are read.
+
+- **A default setting the engine does not know.** Every key in `files/settings-default.cfg` must also be
+  declared in the engine's typed settings (`components/settings/categories/*.hpp`), or the game stops
+  with "Default setting [...] is not initialized". Those headers are included by nearly every file, so a
+  patch that adds a setting costs a full rebuild.
+- **The error dialog.** A fatal error is shown in a `zenity` dialog and the game waits for it. Nobody
+  answers it in a headset, and while it is open Steam takes the game as running: starting it again does
+  nothing. `pgrep -x zenity` finds it and its command line holds the message
+  (`tr '\0' ' ' < /proc/<pid>/cmdline`); `scripts/bench.sh` now closes such a dialog after each run.
+
 ## Log messages you can ignore
 
 | Message | Meaning |

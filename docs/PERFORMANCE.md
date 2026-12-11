@@ -69,8 +69,9 @@ $vrcmd --set-settings-int steam.app.<shortcut id>.preferredRefreshRate 90
 
 `<shortcut id>` is the number SteamVR's log shows for the game (`appkey=steam.app.…` in
 `~/.local/share/Steam/logs/vrserver.txt`). The tool can set the key but not remove it; 72 is the same as
-not set. The runtime also offers `XR_FB_display_refresh_rate`, through which the engine could ask for a
-rate itself; it does not yet.
+not set. The engine cannot ask for a rate itself: the runtime offers `XR_FB_display_refresh_rate`, but
+through it SteamVR lists a single rate, the one its setting has already chosen (tried on 2026-12-11 with
+an engine that requested 80 and 90 Hz: "rates offered: 72 Hz").
 
 ## What made no difference
 

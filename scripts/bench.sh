@@ -16,8 +16,10 @@
 #       at-90-hz              |                                         |                     | preferredRefreshRate=90
 #     Overrides are 'Section/key=value', several separated by ';'. They are applied to a copy of your
 #     settings.cfg for that run only. The environment column takes 'NAME=value' entries separated by
-#     spaces; 'game=DIR' among them runs the openmw_vr in DIR for that run (to compare two builds), and
-#     'LD_PRELOAD=' starts the game without the trace-marker library the launcher normally loads. The
+#     spaces; 'game=DIR' among them runs the openmw_vr in DIR for that run (to compare two builds),
+#     'console=FILE' runs the console commands in FILE once the save is loaded (coc "Balmora", say, to
+#     measure another place; FILE may be given relative to the matrix), and 'LD_PRELOAD=' starts the game
+#     without the trace-marker library the launcher normally loads. The
 #     fourth column sets SteamVR's own per-game settings (preferredRefreshRate in Hz, resolutionOverride
 #     in pixels per eye side), several separated by ';'.
 #   --unattended  nobody in the headset: for the length of the series SteamVR is told not to pause when the
@@ -80,6 +82,15 @@ pgrep -x vrcompositor >/dev/null || die "SteamVR is not running"
 GAMEID=$(python3 "$TOOL" gameid "$(ls "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf | head -n 1)" "$LAUNCHER") \
     || die "Steam has no shortcut for $LAUNCHER"
 APPKEY=steam.app.$(python3 -c 'import sys; print(int(sys.argv[1]) >> 32)' "$GAMEID")   # SteamVR's name for the game
+# A game that stops with a fatal error leaves a dialog (zenity) waiting for an answer nobody gives. While
+# it is there Steam takes the game as running and starts no other run.
+close_dialogs() {
+    local reaper
+    for reaper in $(pgrep -x reaper); do
+        grep -a -q "AppId=${APPKEY#steam.app.}" "/proc/$reaper/cmdline" 2>/dev/null && pkill -TERM -P "$reaper" -x zenity
+    done
+    return 0
+}
 
 # SteamVR's settings for the game (the matrix's fourth column). VR_WAS holds, for every key the matrix
 # touches, the value runs that do not name it get and the value put back at the end.
@@ -105,6 +116,7 @@ cp -p "$LAUNCHER" "$OUT/launcher.yours"
 STANDBY_WAS=
 restore() {
     pkill -TERM -x openmw_vr 2>/dev/null
+    close_dialogs
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     cp -p "$OUT/launcher.yours" "$LAUNCHER"
     [ -n "$STANDBY_WAS" ] && "$VRCMD" --set-settings-bool power.pauseCompositorOnStandby "$STANDBY_WAS" >/dev/null 2>&1
@@ -143,6 +155,8 @@ wait_for() { # wait_for <seconds> <command...>: true as soon as the command is, 
     return 1
 }
 in_world() { grep -a -q -E 'Playing "music/(explore|battle)' "$LOG" 2>/dev/null; }
+gave_up() { grep -a -q 'Quitting peacefully' "$LOG" 2>/dev/null; }   # the game's last line, error or not
+in_world_or_gave_up() { in_world || gave_up; }
 focused() { [ "$(last_state)" = FOCUSED ]; }
 
 n=0
@@ -156,8 +170,16 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     if [ -n "$overrides" ]; then python3 "$TOOL" settings "$CFG" "$overrides" || die "bad overrides for $label"; fi
     cp -p "$CFG" "$run/settings.cfg"
-    game=$GAME
-    for e in $envs; do case $e in game=*) game=${e#game=}; game=${game/#\~/$HOME} ;; esac; done
+    game=$GAME console=
+    for e in $envs; do
+        case $e in
+            game=*) game=${e#game=}; game=${game/#\~/$HOME} ;;
+            console=*)
+                console=${e#console=}; console=${console/#\~/$HOME}
+                [ -f "$console" ] || console=$(cd "$(dirname "$MATRIX")" && pwd)/$console
+                [ -f "$console" ] || die "no console file '${e#console=}' (run $label)" ;;
+        esac
+    done
     [ -x "$game/openmw_vr" ] || die "no openmw_vr in '$game' (run $label)"
     { echo "$game"; head -n 3 "$game/BUILDINFO.txt" 2>/dev/null; } >"$run/game.txt"
     {
@@ -168,8 +190,8 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
         [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
         # As the real launcher does (setup.sh); a run with 'LD_PRELOAD=' in its environment column goes without.
         [ -f "$game/lib/no_trace_marker.so" ] && echo "export LD_PRELOAD='$game/lib/no_trace_marker.so'\${LD_PRELOAD:+:\$LD_PRELOAD}"
-        for e in $envs; do case $e in game=*) ;; *) echo "export $e" ;; esac; done
-        echo "exec '$game/openmw_vr' --load-savegame '$SAVE'"
+        for e in $envs; do case $e in game=*|console=*) ;; *) echo "export $e" ;; esac; done
+        echo "exec '$game/openmw_vr' --load-savegame '$SAVE'${console:+ --script-run '$console'}"
     } >"$LAUNCHER"
     : >"$LOG"   # so that nothing from the previous run is read as this one's
     for key in "${!VR_WAS[@]}"; do
@@ -185,8 +207,10 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     for ((i = 0; i < 60; i++)); do pgrep -x openmw_vr >/dev/null && break; sleep 1; done
     if ! pgrep -x openmw_vr >/dev/null; then
         result="did not start"
-    elif ! wait_for 240 in_world; then
+    elif ! wait_for 240 in_world_or_gave_up; then
         result="never reached the world"
+    elif ! in_world; then
+        result="stopped before the world appeared (a start-up error)"
     else
         if ! focused; then
             # Ten seconds after a game exits SteamVR shows its dashboard, and a game started after that
@@ -215,6 +239,7 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     pkill -TERM -x openmw_vr 2>/dev/null
     for ((i = 0; i < 30; i++)); do pgrep -x openmw_vr >/dev/null || break; sleep 1; done
     pgrep -x openmw_vr >/dev/null && { pkill -KILL -x openmw_vr; result="$result; had to be killed"; }
+    close_dialogs
     sleep 2
     cp -p "$LOG" "$run/openmw.log" 2>/dev/null
     # SteamVR's summary for this process: from its "disconnected" line to "Total dropped frames".

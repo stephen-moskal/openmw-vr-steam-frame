@@ -13,9 +13,10 @@ the bumpers duplicate the triggers and the right Menu button does nothing.
 - The game menu, quick keys and quick save/load are engine actions with no script handler; they become
   bindable VR triggers through one new call, vr._executeAction, which runs the action at the next input
   update (regEngine).
-- Saved bindings hold the defaults of the controllers known when they were first saved. Bindings saved
-  by an earlier build get the defaults of a controller profile they have no entry for, instead of
-  coming up unbound.
+- Saved bindings hold the defaults of the controllers known when they were first saved, and the settings
+  system never shows them later defaults. The saved-bindings version goes from 4 to 5, and the
+  conversion gives each saved binding the defaults of any controller profile it has no entry for, so a
+  player coming from an earlier build does not find the Frame unbound.
 - The stick dead zone (was fixed at 20%) is a setting.
 
 The profile entry and the idea of binding the Frame natively follow astromaddie's fork
@@ -143,7 +144,7 @@ index 5c88125..b25bf4f 100644
 +QuickLoad_Engine_SettingDescription: |
 +    Loads the most recent quick save.
 diff --git a/files/data/scripts/omw/vr/inputs/common.lua b/files/data/scripts/omw/vr/inputs/common.lua
-index 0667f96..070e315 100644
+index 0667f96..bbb42f2 100644
 --- a/files/data/scripts/omw/vr/inputs/common.lua
 +++ b/files/data/scripts/omw/vr/inputs/common.lua
 @@ -8,6 +8,8 @@ local core = require('openmw.core')
@@ -220,7 +221,24 @@ index 0667f96..070e315 100644
          local t = manualTriggerCallbacks[key]
          if t and not once[key] then
              for _, v in ipairs(t) do
-@@ -594,6 +620,33 @@ local function registerTriggers()
+@@ -571,6 +597,16 @@ local function bindSetting(key, actionSets, type, default, required, long)
+ end
+ 
+ 
++-- The default input paths of every binding, by binding id, as the code has them now (what is saved
++-- may be older; see the version conversion in settingsrenderer.lua).
++local function defaultBindingPaths()
++    local paths = {}
++    for _, setting in ipairs(bindingsSettings) do
++        paths[setting.default.id] = setting.default.paths
++    end
++    return paths
++end
++
+ local function registerTriggers()
+     local regTrigger = function(key)
+         if not input.triggers[key] then
+@@ -594,6 +630,33 @@ local function registerTriggers()
      reg('MenuBack', ActionSetTemplates.MenuOnly)
      reg('RadialMenu', ActionSetTemplates.NotMenu, false, true)
  
@@ -254,7 +272,7 @@ index 0667f96..070e315 100644
  
      -- Existing triggers.
      -- The intent was to only add the bindings for these existing triggers.
-@@ -611,6 +664,7 @@ local function registerTriggers()
+@@ -611,6 +674,7 @@ local function registerTriggers()
      regExisting('AlwaysRun', ActionSetTemplates.NotMenu)
      regExisting('AutoMove', ActionSetTemplates.NotMenu)
      regExisting('Jump', ActionSetTemplates.NotMenu)
@@ -262,7 +280,7 @@ index 0667f96..070e315 100644
  end
  
  local function registerActions()
-@@ -738,6 +792,7 @@ local function registerSettingsGroup()
+@@ -738,6 +802,7 @@ local function registerSettingsGroup()
              boolSetting('SmoothTurn', false),
              floatSetting('SnapTurnRate', 30),
              floatSetting('SmoothTurnSensitivity', 2.0),
@@ -270,11 +288,12 @@ index 0667f96..070e315 100644
              boolSetting('PhysicalSneak', false),
              boolSetting('PhysicalSneakMessage', false),
              floatSetting('PhysicalSneakOffset', 25),
-@@ -963,4 +1018,5 @@ return {
+@@ -963,4 +1028,6 @@ return {
      getActiveActionBindings = getActiveActionBindings,
      getActiveTriggerBindings = getActiveTriggerBindings,
      parseSettingsForInputBindings = parseSettingsForInputBindings,
 +    engineActions = engineActions,
++    defaultBindingPaths = defaultBindingPaths,
  }
 diff --git a/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua b/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
 index 0267ffb..0b073ae 100644
@@ -394,33 +413,49 @@ index 02cdb26..40766eb 100644
      if v and not smoothTurn then
          self.controls.yawChange = -snapTurnRate
 diff --git a/files/data/scripts/omw/vr/inputs/settingsrenderer.lua b/files/data/scripts/omw/vr/inputs/settingsrenderer.lua
-index ab91eb0..2278caa 100644
+index ab91eb0..ce228f1 100644
 --- a/files/data/scripts/omw/vr/inputs/settingsrenderer.lua
 +++ b/files/data/scripts/omw/vr/inputs/settingsrenderer.lua
-@@ -154,6 +154,23 @@ I.Settings.registerRenderer('inputBindingVR', function(value, set, arg)
-         end
-         bindingSection:set(value.id, binding)
-         print(tostring(value.id)..': set to defaults')
-+    elseif binding and value.paths then
-+        -- A saved binding holds the defaults of every controller known when it was first saved. A
-+        -- controller added to the defaults since then has no entry in it at all, and would come up
-+        -- with nothing bound; give it its defaults. A profile the player has edited keeps its entry
-+        -- (even an emptied one) and is left as they set it.
-+        binding.paths = binding.paths or {}
-+        local added = false
-+        for profile, controllers in pairs(value.paths) do
-+            if binding.paths[profile] == nil then
-+                binding.paths[profile] = controllers
-+                added = true
+@@ -49,7 +49,8 @@ local function bindingLabel(isRecording, binding, id)
+     return res
+ end
+ 
+-local bindingsVersion = 4
++-- Version 5: default bindings for the Steam Frame controllers.
++local bindingsVersion = 5
+ local bindingsVersionMinSupported = 4
+ local bindingSection = common.bindingSection
+ local userBindingsSection = common.userBindingsSection
+@@ -61,7 +62,28 @@ if version < bindingsVersion then
+         print('Motion Controller bindings have been reset due to: version changed')
+         ui.showMessage('Motion Controller bindings have been reset due to: version changed')
+     else
+-    -- Do any conversion here
++        -- 4 -> 5. A saved binding holds the defaults of every controller known when it was first saved
++        -- (the settings system stores defaults on first use, so later defaults never reach it). A
++        -- controller added since has no entry in it and would come up with nothing bound: give it its
++        -- defaults. A profile the player has edited keeps its entry, even an emptied one.
++        local defaults = common.defaultBindingPaths()
++        for id, _ in pairs(bindingSection:asTable()) do
++            local binding = id ~= 'version' and defaults[id] and bindingSection:getCopy(id)
++            if type(binding) == 'table' then
++                binding.paths = binding.paths or {}
++                local added = false
++                for profile, controllers in pairs(defaults[id]) do
++                    if binding.paths[profile] == nil then
++                        binding.paths[profile] = controllers
++                        added = true
++                    end
++                end
++                if added then
++                    bindingSection:set(id, binding)
++                    print(tostring(id)..': added defaults for new controller profiles')
++                end
 +            end
 +        end
-+        if added then
-+            bindingSection:set(value.id, binding)
-+            print(tostring(value.id)..': added defaults for new controller profiles')
-+        end
      end
-     local label = bindingLabel(recording and recording.value.id == value.id, binding, value.id)
-     local recorder = async:callback(function()
+     bindingSection:set('version', bindingsVersion)
+ end
 diff --git a/files/openxrinteractionprofiles.xml b/files/openxrinteractionprofiles.xml
 index e1aa178..8e7e34d 100644
 --- a/files/openxrinteractionprofiles.xml

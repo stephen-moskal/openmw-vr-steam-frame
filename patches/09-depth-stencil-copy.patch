@@ -1,0 +1,31 @@
+On SteamOS 0.5 (Mesa 27.0-devel, OpenGL through Zink on Turnip) the game crashed inside the driver a few
+seconds after the world appeared wherever a transparent object was in view, which in practice means
+anywhere with trees: a segmentation fault in the first draw call of the transparent pass.
+
+Before drawing transparent objects, OpenMW copies the scene's depth into a second buffer for effects that
+need the depth of the opaque scene. Both buffers are packed depth-stencil, and the copy asked for the depth
+aspect only. That depth-only copy is what the driver trips over; the draw call after it dies. Copying depth
+and stencil together gives the same depth and no crash. The two buffers always have the same format (both
+are set up by the same function), so the combined copy is valid in every configuration.
+
+Found by experiment on a headset: without the copy the scene runs, with a depth-only copy it crashes on
+entry every time, with a depth-and-stencil copy it runs. The engine of release 1.0 crashes the same way on
+SteamOS 0.5; it did not on SteamOS 0.4 (Mesa 26.3).
+
+diff --git a/apps/openmw/mwrender/transparentpass.cpp b/apps/openmw/mwrender/transparentpass.cpp
+index 7dee522..9eb5b94 100644
+--- a/apps/openmw/mwrender/transparentpass.cpp
++++ b/apps/openmw/mwrender/transparentpass.cpp
+@@ -92,8 +92,11 @@ namespace MWRender
+         else
+         {
+             opaqueFbo->apply(state, osg::FrameBufferObject::DRAW_FRAMEBUFFER);
++            // Depth and stencil together, although only the depth is wanted: both buffers are packed
++            // depth-stencil, and a depth-only copy of one makes Mesa 27's Zink (Steam Frame, SteamOS 0.5)
++            // crash in the next draw call.
+             ext->glBlitFramebuffer(0, 0, tex->getTextureWidth(), tex->getTextureHeight(), 0, 0, tex->getTextureWidth(),
+-                tex->getTextureHeight(), GL_DEPTH_BUFFER_BIT, GL_NEAREST);
++                tex->getTextureHeight(), GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
+         }
+ 
+         msaaFbo ? msaaFbo->apply(state, osg::FrameBufferObject::DRAW_FRAMEBUFFER)

@@ -202,8 +202,9 @@ def summarise_run(run_dir, window):
             durations = sorted(f["Frame duration"] * 1000.0 for f in chosen)
             if durations:
                 row["frame_p95_ms"] = durations[min(len(durations) - 1, int(0.95 * len(durations)))]
-                row["fps"] = 1000.0 / statistics.median(durations)
-                row["rate"] = 1000.0 * len(durations) / sum(durations)      # frames a second, as a mean
+                row["fps"] = row["rate"] = 1000.0 * len(durations) / sum(durations)
+                if row.get("target_hz"):       # frames that took more than one and a half display refreshes
+                    row["late%"] = 100.0 * sum(d > 1500.0 / row["target_hz"] for d in durations) / len(durations)
     cpu = thread_cpu(run_dir)
     if cpu and row.get("rate"):
         wall, used = cpu
@@ -221,7 +222,7 @@ def report(bench_dir, window):
     runs = sorted(d for d in (os.path.join(bench_dir, n) for n in os.listdir(bench_dir)) if os.path.isdir(d))
     rows = [summarise_run(d, window) for d in runs]
     cols = [("label", "%s"), ("focused", "%s"), ("eye", "%s"), ("target_hz", "%d"), ("fps", "%.1f"),
-            ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("cpu_ms", "%.1f"), ("gpu_ms", "%.1f"),
+            ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("late%", "%.0f"), ("cpu_ms", "%.1f"), ("gpu_ms", "%.1f"),
             ("reproj%", "%.0f"), ("thr_main", "%.1f"), ("thr_1", "%.1f"), ("thr_2", "%.1f"), ("thr_3", "%.1f"),
             ("thr_all", "%.1f"), ("busiest%", "%.0f"), ("update_ms", "%.1f"), ("cull_ms", "%.1f"),
             ("draw_ms", "%.1f"), ("gpu_engine_ms", "%.1f"), ("mech_ms", "%.2f"), ("phys_ms", "%.2f"), ("world_ms", "%.2f"),
@@ -240,9 +241,10 @@ def report(bench_dir, window):
     for row in table:
         print("  ".join(cell.ljust(w) if i == 0 else cell.rjust(w) for i, (cell, w) in enumerate(zip(row, widths))))
     print()
-    print("fps, frame, update, cull, draw, gpu_engine and the rest: medians over the last %d s of each run," % window)
-    print("from the engine's own statistics. cpu_ms, gpu_ms, reproj%: SteamVR's averages over the whole")
-    print("session, loading included. focused=NO means the headset was not worn: disregard that run.")
+    print("From the engine's own statistics over the last %d s of each run: fps (frames per second), late%% (the" % window)
+    print("share of frames that took more than one and a half refreshes of the display), and medians for frame,")
+    print("update, cull, draw, gpu_engine and the rest. cpu_ms, gpu_ms, reproj%: SteamVR's averages over the")
+    print("whole session, loading included. focused=NO means the headset was not worn: disregard that run.")
     print("thr_*: CPU milliseconds per frame over the measured part: the main thread, the three busiest other")
     print("threads, and all threads together; busiest%: how much of one core the busiest thread used. Waiting")
     print("is not counted, so these compare configurations even when SteamVR holds them all at one frame rate")

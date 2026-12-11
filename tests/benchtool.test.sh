@@ -53,12 +53,29 @@ Game Info..............FPS Average Target 72  ApplicationTime CPU: 17.003ms / GP
 S
 printf '[13:00:00.000 V] XrEventDataSessionStateChanged: state XR_SESSION_STATE_VISIBLE->XR_SESSION_STATE_FOCUSED\n[13:00:01.000 V] Creating swapchain with dimensions Width=1728 Heigh=1728 SampleCount=1\n' >"$T/bench/01-baseline/openmw.log"
 printf '[13:00:00.000 V] XrEventDataSessionStateChanged: state XR_SESSION_STATE_READY->XR_SESSION_STATE_SYNCHRONIZED\n' >"$T/bench/02-notworn/openmw.log"
+# A run that keeps a 100 Hz display except that one frame in ten takes two refreshes: 400 frames in
+# 4.4 s, then the quit. The usual frame takes 10 ms, but that is 90.9 frames a second, and 10% are late.
+mkdir -p "$T/bench/03-nearly"
+python3 - "$T/bench/03-nearly/frames.osgstats" <<'PY'
+import sys
+out, t = [], 10.0
+for n in range(403):
+    d = 0.5 if n >= 400 else (0.02 if n % 10 == 0 else 0.01)
+    t += d
+    out += ["Stats Viewer FrameNumber %d" % n, "    Frame duration\t%g" % d, "    Reference time\t%g" % t]
+open(sys.argv[1], "w").write("\n".join(out) + "\n")
+PY
+printf 'Total..................  1000 presents.    0 dropped.  100 reprojected\nGame Info..............FPS Average Target 100  ApplicationTime CPU: 5.000ms / GPU: 6.000ms\n' >"$T/bench/03-nearly/steamvr.txt"
 python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
 check "report: runs" test -s "$T/report.txt"
+nearly() { awk -v want="$1" 'NR==1 {for (i=1;i<=NF;i++) if ($i==want) c=i} /^03-nearly/ {print $c}' "$T/report.txt"; }
+check "  fps is frames per second, not one over the usual frame time (about 91, not 100)" awk -v fps="$(nearly fps)" -v ms="$(nearly frame_ms)" 'BEGIN {exit !(fps > 90.4 && fps < 91.4 && ms == 10.0)}'
+check "  one frame in ten was late (10%)" test "$(nearly 'late%')" = 10
 row=$(grep '^01-baseline' "$T/report.txt")
 col() { awk -v want="$1" 'NR==1 {for (i=1;i<=NF;i++) if ($i==want) c=i} /^01-baseline/ {print $c}' "$T/report.txt"; }
-check "  fps is the median of the window, not of the warm-up or the quit (40.0)" test "$(col fps)" = 40.0
+check "  fps is that of the window, not of the warm-up or the quit (40.0)" test "$(col fps)" = 40.0
 check "  frame time 25.0 ms" test "$(col frame_ms)" = 25.0
+check "  every frame took longer than one and a half refreshes of the 72 Hz display (late 100%)" test "$(col 'late%')" = 100
 check "  SteamVR's averages are carried over" test "$(col cpu_ms)" = 17.0 -a "$(col gpu_ms)" = 22.9
 check "  reprojected share 46%" test "$(col 'reproj%')" = 46
 check "  the engine's GPU timer is its own column (18.0)" test "$(col gpu_engine_ms)" = 18.0

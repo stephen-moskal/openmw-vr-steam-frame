@@ -128,7 +128,13 @@ Measured on the Frame (Snapdragon 8 Gen 3, 8 cores; SteamVR running), 6 parallel
 | Compile and link (from scratch, 1777 steps) | about 35 minutes with 6 jobs; expect longer with the default 4 |
 | Rebuild after switching from the branch to the release tag | 16 minutes (323 steps) |
 
-Disk: about 5 GB under `~/openmw-vr`. Memory: the Lua-binding sources need about 1.2 GB per compiler, and
+On SteamOS 0.5.11 (December 2026, release 1.1.0), with the default 4 jobs, SteamVR running and the
+Performance profile: Boost 1 minute, FFmpeg 1.5 minutes, compile and link 31 minutes for 1787 steps
+(including the bundled ICU). The hottest sensor read 94 °C during the compile, with no cooling device
+active. After a patch changes, `build.sh` rewrites only the source files that differ, so a rebuild takes
+seconds to a few minutes.
+
+Disk: 3.4 GB under `~/openmw-vr` for release 1.1.0 (build 1.8 GB, downloads 1.3 GB). Memory: the Lua-binding sources need about 1.2 GB per compiler, and
 with 6 jobs the build peaked just under the 6 GB `MemoryHigh` limit without any compiler being killed.
 
 ## Memory pressure can crash the headset

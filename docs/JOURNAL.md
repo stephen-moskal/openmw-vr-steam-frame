@@ -94,3 +94,53 @@ local time.
 
 Next: a steady 36 fps per-app frame-rate lock with a pinned resolution, then profiling and multiview
 ([PERFORMANCE.md](PERFORMANCE.md#next-steps)).
+
+# 2026-12-11: back after ten weeks, release 1.1.0
+
+Why now: the mod was listed on unflatvr.com with a C, someone had forked it, and nothing had been done
+since October. Times are the headset's.
+
+## What we found
+
+- **The C is arithmetic.** UnflatVR computes the grade from a listing's fields. Ours scored 65 of 100 with
+  0 of 25 for controls because the control type was unset ("Unknown"), not because anyone had judged them.
+- **Release 1.0 no longer installed.** The headset had moved from SteamOS 0.4.3 to 0.5.11. FFmpeg (61 → 62)
+  and ICU (74 → 78) had changed, and `openmw_vr` could not find 8 libraries.
+- **The game never knew it was on Frame controllers.** With no Frame bindings in OpenMW-VR, SteamVR
+  emulates Oculus Touch, and its remapping file shows the cost: B, X and Y arrive as one button, three
+  D-pad directions as another, the bumpers copy the triggers, the right Menu button is dead.
+- **The fork** (astromaddie's "OpenMW Frame", GPL-3.0, credits us) had bound the Frame natively, fixed the
+  shutdown crash and bundled its libraries, and had done no performance work. Decision: adopt its engine
+  work selectively, with credit, and keep our own layout, scripts and name.
+
+## The build on SteamOS 0.5.11
+
+- **11:56** First build with the new `build.sh` in a separate root: Boost, then a private FFmpeg 7.1.6
+  (shared, only the formats Morrowind and common mods play, 90 seconds to build).
+- **12:00** Configure passed under CMake 4 with `CMAKE_POLICY_VERSION_MINIMUM=3.5`. The build stopped at
+  once: Ninja had no rule for `libicui18n.a`, because OpenMW's bundled-ICU step doesn't declare what it
+  produces. Patch 04 declares it.
+- **12:07** Restarted with all eight patches. One compile error 23 minutes in: the debug-messenger cleanup
+  ported from the fork's patch 04 passed an extra argument (the fork corrects it in its own patch 13).
+- **12:32** Build finished. `build.sh` had meanwhile learned to re-sync the source by content when a patch
+  changes, so the fix rebuilt 12 steps in 10 seconds, not everything the patches touch.
+
+## What the headset said, not worn, over SSH
+
+- **Startup:** `XR_VALVE_frame_controller_interaction: enabled`, no OpenXR errors (the profile with the
+  bumper paths was accepted; the HTC Cosmos error that 1.0 logged on every start was a misnamed profile in
+  upstream's database, now corrected), no script errors.
+- **A wrong first attempt at upgrading saved bindings.** The first version merged missing controller
+  profiles inside the settings renderer. The startup log showed no binding upgraded: OpenMW stores a
+  setting's default the first time it is registered, so the renderer is handed the October default for
+  ever. Reworked as a version conversion (saved-bindings version 4 → 5) that reads the code's defaults; the
+  next start upgraded all 21 saved bindings, and the one after that upgraded none.
+- **Quitting.** SIGTERM reaches the game as a normal quit request. It quit "peacefully" with exit code 0
+  five times, three of them with the crash catcher on. That is at the main menu of a session that never got
+  focus; a quit from inside the headset is still to be seen.
+- **The release tarball** (33 MB), unpacked into a fresh directory: checksum, `setup.sh`, FFmpeg resolved
+  from its own `lib/`, start, quit.
+- SteamVR switches the display to 72 Hz for the game and back to 90 Hz afterwards, and reports a 72 fps
+  target for it. Something for the performance release.
+
+Not done yet: the play test in the headset, and with it the first frame-rate record on SteamOS 0.5.

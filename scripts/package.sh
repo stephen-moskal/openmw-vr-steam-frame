@@ -75,7 +75,8 @@ Built natively on a Steam Frame with https://github.com/stephen-moskal/openmw-vr
 Packaged $(date -u '+%F %H:%M') UTC on $(. /etc/os-release; echo "SteamOS $VERSION_ID, build $BUILD_ID, variant $VARIANT_ID"), $(uname -m)
 Graphics stack when packaged: $(pacman -Q deckard-mesa-linux-aarch64 2>/dev/null)
 lib/: FFmpeg $(basename "$FFMPEG_SRC" | sed 's/^ffmpeg-//') from https://ffmpeg.org/releases/, unmodified, built as shared libraries under the
-  LGPL (no --enable-gpl) with the configure line in scripts/build.sh; replace the files in lib/ to use another build.
+  LGPL (no --enable-gpl); replace the files in lib/ to use another build. Configured with:
+  $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$FFMPEG_SRC/config.h" | sed "s|--prefix=[^ ]* ||")
 ICU 70.1 (OpenMW's bundled build) is linked into the binaries.
 EOF
 

@@ -8,3 +8,5 @@ viewdist-5000      | Camera/viewing distance=5000                  |
 postpass-off       | Post Processing/transparent postpass=false    |
 max-lights-4       | Shaders/max lights=4                          |
 eye-1440           | VR/left eye resolution x=1440; VR/left eye resolution y=1440; VR/right eye resolution x=1440; VR/right eye resolution y=1440 |
+glthread-off       |                                              | mesa_glthread=false
+mesa-no-error      |                                              | MESA_NO_ERROR=1

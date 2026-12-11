@@ -1,0 +1,360 @@
+Shut the XR session down in order. Quitting could crash (xrDestroySpace on an invalid handle, then heap
+corruption), which is why the launcher has run with OpenMW's crash catcher disabled.
+
+- XR spaces: action and reference spaces destroy their OpenXR handles while the session is still valid,
+  and a wrapper that has been emptied is not destroyed a second time. The session, the instance and the
+  debug messenger are each destroyed once.
+- Rendering threads are stopped before GUI teardown makes the GLX context current on the main thread.
+- The post-processor releases its global distortion callback while its framebuffer context is alive.
+- GUI cleanup no longer assumes the VR GUI manager exists (it doesn't if startup failed early).
+- The OpenXR graphics binding is given the context's real GLX framebuffer configuration and visual
+  instead of zeros (still zeros if they can't be resolved).
+
+Ported from astromaddie's fork (github.com/astromaddie/openmw-vr-steam-frame, patches 04, 18, 23 and 24,
+commits c5fa9a4, c87b9f3 and eae2fdd). The fork fails startup if the GLX configuration can't be
+resolved; here that case logs a warning and passes what upstream passed.
+
+diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
+index debf957..2f80cc5 100644
+--- a/apps/openmw/engine.cpp
++++ b/apps/openmw/engine.cpp
+@@ -476,6 +476,10 @@ OMW::Engine::Engine(Files::ConfigurationManager& configurationManager)
+ 
+ OMW::Engine::~Engine()
+ {
++    // Render threads may still own the GLX context. Join them before GUI teardown
++    // makes that context current on the main thread.
++    if (mViewer)
++        mViewer->stopThreading();
+     if (mScreenCaptureOperation != nullptr)
+     {
+         mScreenCaptureOperation->stop();
+diff --git a/apps/openmw/mwgui/windowmanagerimp.cpp b/apps/openmw/mwgui/windowmanagerimp.cpp
+index e6bcecb..22b34b9 100644
+--- a/apps/openmw/mwgui/windowmanagerimp.cpp
++++ b/apps/openmw/mwgui/windowmanagerimp.cpp
+@@ -620,7 +620,7 @@ namespace MWGui
+     {
+         try
+         {
+-            if (VR::getVR())
++            if (VR::getVR() && MWVR::VRGUIManager::hasInstance())
+                 MWVR::VRGUIManager::instance().clearLua();
+             LuaUi::clearGameInterface();
+             LuaUi::clearMenuInterface();
+diff --git a/apps/openmw/mwrender/postprocessor.cpp b/apps/openmw/mwrender/postprocessor.cpp
+index ea86c07..8d96917 100644
+--- a/apps/openmw/mwrender/postprocessor.cpp
++++ b/apps/openmw/mwrender/postprocessor.cpp
+@@ -240,6 +240,11 @@ namespace MWRender
+     {
+         if (auto* bin = osgUtil::RenderBin::getRenderBinPrototype("DepthSortedBin"))
+             bin->setDrawCallback(nullptr);
++        // The global prototype must not retain our FBOs until process exit,
++        // after OpenGL context managers have already been destroyed.
++        if (auto* bin = osgUtil::RenderBin::getRenderBinPrototype("Distortion");
++            bin && bin->getDrawCallback() == mDistortionCallback.get())
++            bin->setDrawCallback(nullptr);
+     }
+ 
+     void PostProcessor::resize()
+diff --git a/apps/openmw/mwvr/openxrinput.cpp b/apps/openmw/mwvr/openxrinput.cpp
+index 8584200..c5e7d74 100644
+--- a/apps/openmw/mwvr/openxrinput.cpp
++++ b/apps/openmw/mwvr/openxrinput.cpp
+@@ -60,6 +60,23 @@ namespace MWVR
+         createReferenceSpaces();
+     }
+ 
++    OpenXRInput::~OpenXRInput()
++    {
++        // Scene nodes may still hold these spaces. Destroy their OpenXR handles now, while the session
++        // is valid; what is left of them later is an empty wrapper, not a stale handle.
++        destroySpaces();
++    }
++
++    void OpenXRInput::destroySpaces()
++    {
++        for (auto& spaceEntry : mSpaces)
++        {
++            if (auto* xrSpace = dynamic_cast<XR::Space*>(spaceEntry.second.get()))
++                xrSpace->destroy();
++        }
++        mSpaces.clear();
++    }
++
+     void OpenXRInput::createActionSets()
+     {
+         mActionSets.emplace(
+diff --git a/apps/openmw/mwvr/openxrinput.hpp b/apps/openmw/mwvr/openxrinput.hpp
+index 9fa7439..90c1daa 100644
+--- a/apps/openmw/mwvr/openxrinput.hpp
++++ b/apps/openmw/mwvr/openxrinput.hpp
+@@ -67,6 +67,8 @@ namespace MWVR
+ 
+         //! Default constructor, creates two ActionSets: Gameplay and GUI
+         OpenXRInput();
++        ~OpenXRInput() override;
++        void destroySpaces();
+         void createActionSets();
+         void createLuaActions();
+         void createPoseActions();
+diff --git a/apps/openmw/mwvr/vrgui.cpp b/apps/openmw/mwvr/vrgui.cpp
+index 6015948..6dc068f 100644
+--- a/apps/openmw/mwvr/vrgui.cpp
++++ b/apps/openmw/mwvr/vrgui.cpp
+@@ -687,6 +687,11 @@ namespace MWVR
+         return *sManager;
+     }
+ 
++    bool VRGUIManager::hasInstance()
++    {
++        return sManager != nullptr;
++    }
++
+     class LayerUpdateCallback : public SceneUtil::NodeCallback<LayerUpdateCallback, osg::Node*>
+     {
+     public:
+diff --git a/apps/openmw/mwvr/vrgui.hpp b/apps/openmw/mwvr/vrgui.hpp
+index a58b6c7..8c8e4f3 100644
+--- a/apps/openmw/mwvr/vrgui.hpp
++++ b/apps/openmw/mwvr/vrgui.hpp
+@@ -142,6 +142,7 @@ namespace MWVR
+         static constexpr const char* DefaultUiSpace = "/default/ui/menu";
+ 
+         static VRGUIManager& instance();
++        static bool hasInstance();
+ 
+         VRGUIManager(osg::Group* rootNode);
+ 
+diff --git a/components/xr/instance.cpp b/components/xr/instance.cpp
+index 409179d..b212b7f 100644
+--- a/components/xr/instance.cpp
++++ b/components/xr/instance.cpp
+@@ -23,6 +23,7 @@
+ #include <iostream>
+ #include <sstream>
+ #include <stdexcept>
++#include <utility>
+ #include <vector>
+ 
+ namespace XR
+@@ -144,13 +145,24 @@ namespace XR
+ 
+     void Instance::cleanup()
+     {
++        if (mDebugMessenger && mXrInstance)
++        {
++            const auto messenger = std::exchange(mDebugMessenger, XR_NULL_HANDLE);
++            auto destroyDebugUtilsMessenger = reinterpret_cast<PFN_xrDestroyDebugUtilsMessengerEXT>(
++                xrGetFunction("xrDestroyDebugUtilsMessengerEXT"));
++            if (destroyDebugUtilsMessenger)
++                CHECK_XRCMD(destroyDebugUtilsMessenger(mXrInstance, messenger));
++        }
+         destroyXrInstance();
+     }
+ 
+     void Instance::destroyXrInstance()
+     {
+         if (mXrInstance)
+-            CHECK_XRCMD(xrDestroyInstance(mXrInstance));
++        {
++            const auto instance = std::exchange(mXrInstance, XR_NULL_HANDLE);
++            CHECK_XRCMD(xrDestroyInstance(instance));
++        }
+     }
+ 
+     std::string XrResultString(XrResult res)
+@@ -158,7 +170,10 @@ namespace XR
+         return to_string(res);
+     }
+ 
+-    Instance::~Instance() {}
++    Instance::~Instance()
++    {
++        cleanup();
++    }
+ 
+     void Instance::setupExtensionsAndLayers() {}
+     static XrBool32 xrDebugCallback(XrDebugUtilsMessageSeverityFlagsEXT messageSeverity,
+diff --git a/components/xr/platform.cpp b/components/xr/platform.cpp
+index 3a82063..fca79db 100644
+--- a/components/xr/platform.cpp
++++ b/components/xr/platform.cpp
+@@ -351,9 +351,41 @@ namespace XR
+             GLXDrawable glxDrawable = glXGetCurrentDrawable();
+             Display* xDisplay = glXGetCurrentDisplay();
+ 
+-            // TODO: runtimes don't actually care (yet)
+-            GLXFBConfig glxFBConfig = 0;
++            // The framebuffer configuration and visual of our context. Upstream passed zeros ("runtimes
++            // don't actually care (yet)"); that remains the fallback if they cannot be resolved.
++            GLXFBConfig glxFBConfig = nullptr;
+             uint32_t visualid = 0;
++            int fbConfigId = 0;
++            if (glXQueryContext(xDisplay, glxContext, GLX_FBCONFIG_ID, &fbConfigId) != Success || fbConfigId <= 0)
++            {
++                unsigned int drawableFBConfigId = 0;
++                glXQueryDrawable(xDisplay, glxDrawable, GLX_FBCONFIG_ID, &drawableFBConfigId);
++                fbConfigId = static_cast<int>(drawableFBConfigId);
++            }
++            if (fbConfigId > 0)
++            {
++                int fbConfigCount = 0;
++                GLXFBConfig* fbConfigs = glXGetFBConfigs(xDisplay, DefaultScreen(xDisplay), &fbConfigCount);
++                for (int i = 0; fbConfigs && i < fbConfigCount && !glxFBConfig; ++i)
++                {
++                    int candidateId = 0;
++                    if (glXGetFBConfigAttrib(xDisplay, fbConfigs[i], GLX_FBCONFIG_ID, &candidateId) == Success
++                        && candidateId == fbConfigId)
++                        glxFBConfig = fbConfigs[i];
++                }
++                if (fbConfigs)
++                    XFree(fbConfigs);
++            }
++            if (glxFBConfig)
++            {
++                if (XVisualInfo* visualInfo = glXGetVisualFromFBConfig(xDisplay, glxFBConfig))
++                {
++                    visualid = static_cast<uint32_t>(visualInfo->visualid);
++                    XFree(visualInfo);
++                }
++            }
++            else
++                Log(Debug::Warning) << "OpenXR: could not resolve the GLX framebuffer configuration of the context";
+ 
+             XrGraphicsBindingOpenGLXlibKHR graphicsBindings{};
+             graphicsBindings.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_XLIB_KHR;
+diff --git a/components/xr/session.cpp b/components/xr/session.cpp
+index c97e670..ce37b71 100644
+--- a/components/xr/session.cpp
++++ b/components/xr/session.cpp
+@@ -16,6 +16,7 @@
+ 
+ #include <cassert>
+ #include <sstream>
++#include <utility>
+ 
+ namespace XR
+ {
+@@ -440,6 +441,16 @@ namespace XR
+ 
+     void Session::cleanup()
+     {
++        // External code can retain shared references to these wrappers. Destroy their
++        // OpenXR handles while the session is still valid, then leave those wrappers empty.
++        for (auto& referenceSpace : mReferenceSpaces)
++        {
++            if (referenceSpace)
++            {
++                referenceSpace->destroy();
++                referenceSpace.reset();
++            }
++        }
+         destroyXrSession();
+     }
+ 
+@@ -447,7 +458,8 @@ namespace XR
+     {
+         if (mXrSession)
+         {
+-            CHECK_XRCMD(xrDestroySession(mXrSession));
++            const auto session = std::exchange(mXrSession, XR_NULL_HANDLE);
++            CHECK_XRCMD(xrDestroySession(session));
+         }
+     }
+ 
+diff --git a/components/xr/space.cpp b/components/xr/space.cpp
+index da54b4d..e3f78e9 100644
+--- a/components/xr/space.cpp
++++ b/components/xr/space.cpp
+@@ -3,22 +3,32 @@
+ #include "space.hpp"
+ 
+ #include <cassert>
++#include <utility>
+ 
+ namespace XR
+ {
+     XrSpaceWrapper::~XrSpaceWrapper() 
+     {
+-        if (mSpace != XR_NULL_HANDLE)
+-            CHECK_XRCMD(xrDestroySpace(mSpace));
++        destroy();
+     }
+ 
+     void XrSpaceWrapper::operator=(XrSpace space) 
+     {
+-        if (mSpace != XR_NULL_HANDLE)
+-            CHECK_XRCMD(xrDestroySpace(mSpace));
++        if (mSpace == space)
++            return;
++        destroy();
+         mSpace = space;
+     }
+ 
++    void XrSpaceWrapper::destroy()
++    {
++        if (mSpace != XR_NULL_HANDLE)
++        {
++            const auto space = std::exchange(mSpace, XR_NULL_HANDLE);
++            CHECK_XRCMD(xrDestroySpace(space));
++        }
++    }
++
+     Space::Space(XrSpace space)
+         : mSpace(space)
+     {
+@@ -29,6 +39,11 @@ namespace XR
+     {
+     }
+ 
++    void Space::destroy()
++    {
++        mSpace.destroy();
++    }
++
+     VR::TrackingPose Space::locate(VR::Space& reference)
+     {
+         return XR::Session::instance().locateSpace(xrSpace(), dynamic_cast<XR::Space&>(reference).xrSpace());
+@@ -63,6 +78,12 @@ namespace XR
+         recenter(true, true, true);
+     }
+ 
++    void ReferenceSpace::destroy()
++    {
++        Space::destroy();
++        mRecenter = false;
++    }
++
+     void ReferenceSpace::recenter(bool recenterX, bool recenterY, bool recenterZ) 
+     {
+         auto& session = Session::instance();
+diff --git a/components/xr/space.hpp b/components/xr/space.hpp
+index 9bb349a..bdfdd7f 100644
+--- a/components/xr/space.hpp
++++ b/components/xr/space.hpp
+@@ -19,6 +19,7 @@ namespace XR
+         ~XrSpaceWrapper();
+ 
+         void operator=(XrSpace space);
++        void destroy();
+ 
+         XrSpaceWrapper(const XrSpaceWrapper&) = delete;
+         void operator=(const XrSpaceWrapper&) = delete;
+@@ -36,6 +37,7 @@ namespace XR
+ 
+         VR::TrackingPose locate(VR::Space& reference) override;
+         VR::TrackingPose locateInWorld() override;
++        void destroy();
+     protected:
+ 
+         mutable XrSpaceWrapper mSpace;
+@@ -51,6 +53,7 @@ namespace XR
+ 
+         void recreate();
+         void recenter(bool recenterX, bool recenterY, bool recenterZ);
++        void destroy();
+ 
+     private:
+         VR::ReferenceSpace mType;

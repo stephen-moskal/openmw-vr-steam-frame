@@ -1,0 +1,323 @@
+Behave when the XR session loses input focus (the SteamVR dashboard is open, or the headset is off).
+The runtime delivers no input then, and the engine kept the last values: a held trigger stayed held and
+a press that was under way fired when focus came back. Game time and sound also ran on behind the
+dashboard.
+
+- Input: when the session is not focused, held input values are cleared, presses under way are dropped
+  and the scripts' input callbacks are not called (vr.isFocused() is new for the scripts).
+- Game time and sound pause while the session is not focused and resume with it.
+
+Ported from astromaddie's fork (github.com/astromaddie/openmw-vr-steam-frame, patches 04 and 06,
+commit c5fa9a4), without its diagnostics mode and its View-button special cases.
+
+diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
+index 43405c4..debf957 100644
+--- a/apps/openmw/engine.cpp
++++ b/apps/openmw/engine.cpp
+@@ -104,6 +104,8 @@
+ 
+ namespace
+ {
++    constexpr char XRFocusPauseTag[] = "OpenMW/XRFocusLost";
++
+     void checkSDLError(int ret)
+     {
+         if (ret != 0)
+@@ -236,6 +238,25 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
+             mInputManager->update(frametime, false);
+         }
+ 
++        // Pause game time and sound while the XR session has no input focus.
++        const auto focusPauseTransition
++            = mXrFocusPause.update(static_cast<bool>(mXrSession), mXrSession && mXrSession->shouldReadInput());
++        if (focusPauseTransition != MWVR::FocusPauseController::Transition::None)
++        {
++            MWWorld::DateTimeManager& timeManager = *mWorld->getTimeManager();
++            if (focusPauseTransition == MWVR::FocusPauseController::Transition::Pause)
++            {
++                timeManager.pause(XRFocusPauseTag);
++                mSoundManager->pauseSounds(MWSound::XRFocus);
++            }
++            else
++            {
++                timeManager.unpause(XRFocusPauseTag);
++                mSoundManager->resumeSounds(MWSound::XRFocus);
++            }
++            timeManager.updateIsPaused();
++        }
++
+         // When the window is minimized, pause the game. Currently this *has* to be here to work around a MyGUI bug.
+         // If we are not currently rendering, then RenderItems will not be reused resulting in a memory leak upon
+         // changing widget textures (fixed in MyGUI 3.3.2), and destroyed widgets will not be deleted (not fixed yet,
+diff --git a/apps/openmw/engine.hpp b/apps/openmw/engine.hpp
+index 160e1ea..9050136 100644
+--- a/apps/openmw/engine.hpp
++++ b/apps/openmw/engine.hpp
+@@ -14,6 +14,7 @@
+ #include <osgViewer/ViewerEventHandlers>
+ 
+ #include "mwbase/environment.hpp"
++#include "mwvr/focuspause.hpp"
+ 
+ namespace Resource
+ {
+@@ -305,6 +306,7 @@ namespace OMW
+         std::unique_ptr<XR::Instance> mXrInstance;
+         std::shared_ptr<XR::Session> mXrSession;
+         std::unique_ptr<VR::Viewer> mVrViewer;
++        MWVR::FocusPauseController mXrFocusPause;
+ //## VR_PATCH END
+     };
+ }
+diff --git a/apps/openmw/mwbase/soundmanager.hpp b/apps/openmw/mwbase/soundmanager.hpp
+index 9b6b579..136ff07 100644
+--- a/apps/openmw/mwbase/soundmanager.hpp
++++ b/apps/openmw/mwbase/soundmanager.hpp
+@@ -27,6 +27,7 @@ namespace MWSound
+     enum BlockerType
+     {
+         VideoPlayback,
++        XRFocus,
+ 
+         MaxCount
+     };
+diff --git a/apps/openmw/mwlua/vrbindings.cpp b/apps/openmw/mwlua/vrbindings.cpp
+index a9fd5f5..69b9b0a 100644
+--- a/apps/openmw/mwlua/vrbindings.cpp
++++ b/apps/openmw/mwlua/vrbindings.cpp
+@@ -140,6 +140,7 @@ namespace MWLua
+         MWVR::OpenXRInput& xrinput = MWVR::OpenXRInput::instance();
+         api["availableInteractions"] = getAvailableInteractions(context);
+         api["availableReferenceSpaces"] = getAvailableReferenceSpaces(context);
++        api["isFocused"] = []() { return XR::Session::instance().shouldReadInput(); };
+         api["isLeftHandedMode"] = []() { return VR::getLeftHandedMode(); };
+         api["isControllerActive"]
+             = [](const std::string& path) -> bool { return VR::getControllerActive(VR::stringToXrPath(path)); };
+diff --git a/apps/openmw/mwvr/focuspause.hpp b/apps/openmw/mwvr/focuspause.hpp
+new file mode 100644
+index 0000000..4fb3d15
+--- /dev/null
++++ b/apps/openmw/mwvr/focuspause.hpp
+@@ -0,0 +1,35 @@
++#ifndef OPENMW_MWVR_FOCUSPAUSE_H
++#define OPENMW_MWVR_FOCUSPAUSE_H
++
++namespace MWVR
++{
++    //! Tracks whether the game should be paused because the XR session lost input focus
++    //! (the SteamVR dashboard is open, or the headset was taken off).
++    class FocusPauseController
++    {
++    public:
++        enum class Transition
++        {
++            None,
++            Pause,
++            Resume
++        };
++
++        Transition update(bool hasXrSession, bool focused)
++        {
++            const bool shouldPause = hasXrSession && !focused;
++            if (shouldPause == mPaused)
++                return Transition::None;
++
++            mPaused = shouldPause;
++            return mPaused ? Transition::Pause : Transition::Resume;
++        }
++
++        bool isPaused() const { return mPaused; }
++
++    private:
++        bool mPaused = false;
++    };
++}
++
++#endif
+diff --git a/apps/openmw/mwvr/openxrinput.cpp b/apps/openmw/mwvr/openxrinput.cpp
+index 4601629..8584200 100644
+--- a/apps/openmw/mwvr/openxrinput.cpp
++++ b/apps/openmw/mwvr/openxrinput.cpp
+@@ -277,8 +277,17 @@ namespace MWVR
+             return nullptr;
+         return it->second;
+     }
++    void OpenXRInput::clearInputValues()
++    {
++        for (auto& actionSet : mActionSets)
++            actionSet.second.clearInputValues();
++    }
++
+     void OpenXRInput::onFrameUpdate(VR::Frame&) 
+     {
+-        mActionSets.at(MWActionSet::Pose).update();
++        if (XR::Session::instance().shouldReadInput())
++            mActionSets.at(MWActionSet::Pose).update();
++        else
++            mActionSets.at(MWActionSet::Pose).clearInputValues();
+     }
+ }
+diff --git a/apps/openmw/mwvr/openxrinput.hpp b/apps/openmw/mwvr/openxrinput.hpp
+index 5dbb841..9fa7439 100644
+--- a/apps/openmw/mwvr/openxrinput.hpp
++++ b/apps/openmw/mwvr/openxrinput.hpp
+@@ -78,6 +78,10 @@ namespace MWVR
+         //! Set bindings and attach actionSets to the session.
+         void attachActionSets();
+ 
++        //! Forget every held input value. Used while the session is not focused, when the runtime
++        //! delivers no input and the last values would otherwise stay "held".
++        void clearInputValues();
++
+         void createDerivedSpace(const std::string& id, const std::string& referenceId, Stereo::Pose pose = {});
+         void createDerivedSpace(const std::string& id, VR::ReferenceSpace ref, Stereo::Pose pose = {});
+         void createActionSpace(const std::string& id, const std::string& actionName);
+diff --git a/apps/openmw/mwvr/vrinputmanager.cpp b/apps/openmw/mwvr/vrinputmanager.cpp
+index 9d4f444..dee337c 100644
+--- a/apps/openmw/mwvr/vrinputmanager.cpp
++++ b/apps/openmw/mwvr/vrinputmanager.cpp
+@@ -315,12 +315,17 @@ namespace MWVR
+ 
+         auto wm = MWBase::Environment::get().getWindowManager();
+ 
+-        if (!VR::getKBMouseModeActive())
++        if (!VR::getKBMouseModeActive() && XR::Session::instance().shouldReadInput())
+         {
+             auto& actionSet = mXRInput->getActionSet(MWActionSet::Actions);
+             if (actionSet.update())
+                 wm->skipVideo();
+         }
++        else
++        {
++            // Not focused (the SteamVR dashboard is open, or the headset is off): nothing is held.
++            mXRInput->clearInputValues();
++        }
+ 
+         if (mGameMenuLongPressTimer)
+         {
+diff --git a/components/xr/action.hpp b/components/xr/action.hpp
+index 1f86066..cf2bfe0 100644
+--- a/components/xr/action.hpp
++++ b/components/xr/action.hpp
+@@ -79,6 +79,7 @@ namespace XR
+         std::string xrActionName() const { return mAction->mLocalName; }
+ 
+         std::optional<Value> value() const { return mValue; }
++        void clearValue() { mValue.reset(); }
+ 
+         virtual bool update() = 0;
+ 
+diff --git a/components/xr/actionset.cpp b/components/xr/actionset.cpp
+index 4ec5029..46f7c82 100644
+--- a/components/xr/actionset.cpp
++++ b/components/xr/actionset.cpp
+@@ -278,16 +278,30 @@ namespace XR
+         else if (res == XR_SUCCESS)
+         {
+             for (auto& action : mAllInputActions)
+-                inputChanged = inputChanged || action.second->update();
++            {
++                const bool changed = action.second->update();
++                inputChanged = changed || inputChanged;
++            }
+         }
+         else
+         {
+             // Do nothing if xrSyncActions returned XR_SESSION_NOT_FOCUSED or XR_SESSION_LOSS_PENDING
++            if (res == XR_SESSION_NOT_FOCUSED || res == XR_SESSION_LOSS_PENDING)
++            {
++                Session::instance().markInputUnfocused();
++                clearInputValues();
++            }
+         }
+ 
+         return inputChanged;
+     }
+ 
++    void ActionSet::clearInputValues()
++    {
++        for (auto& action : mAllInputActions)
++            action.second->clearValue();
++    }
++
+     XrPath ActionSet::getXrPath(const std::string& path) const
+     {
+         XrPath xrpath = 0;
+diff --git a/components/xr/actionset.hpp b/components/xr/actionset.hpp
+index a942ce8..5dad6a1 100644
+--- a/components/xr/actionset.hpp
++++ b/components/xr/actionset.hpp
+@@ -37,6 +37,7 @@ namespace XR
+ 
+         //! Update all actions
+         bool update();
++        void clearInputValues();
+ 
+         //! Apply haptics of the given intensity to the given limb
+         void applyHaptics(const std::string& id, float intensity);
+diff --git a/components/xr/session.hpp b/components/xr/session.hpp
+index 8c28787..9032bcc 100644
+--- a/components/xr/session.hpp
++++ b/components/xr/session.hpp
+@@ -35,6 +35,8 @@ namespace XR
+         void xrResourceReleased();
+ 
+         XrSession xrSession() { return mXrSession; }
++        bool shouldReadInput() const { return mAppShouldReadInput; }
++        void markInputUnfocused() { mAppShouldReadInput = false; }
+ 
+         std::array<Stereo::View, 2> locateViews(int64_t predictedDisplayTime, VR::Space& reference) override;
+ 
+diff --git a/files/data/scripts/omw/vr/inputs/common.lua b/files/data/scripts/omw/vr/inputs/common.lua
+index 070e315..4bf74a3 100644
+--- a/files/data/scripts/omw/vr/inputs/common.lua
++++ b/files/data/scripts/omw/vr/inputs/common.lua
+@@ -876,9 +876,15 @@ local function tryTriggers(path, long)
+ end
+ 
+ local function inputChangedBoolean(path, action, value)
++    local focused = vr.isFocused()
+     -- In order to accomodate long presses, triggers react on release.
+     if action.valueBoolean then
+-        inputHoldTime[path] = 0
++        if focused then
++            inputHoldTime[path] = 0
++        end
++    elseif not focused then
++        -- The input was let go because focus went elsewhere, not because the player released it.
++        inputHoldTime[path] = nil
+     else
+         if inputHoldTime[path] ~= nil and inputHoldTime[path] < longPressTime then
+             tryTriggers(path, false)
+@@ -886,12 +892,18 @@ local function inputChangedBoolean(path, action, value)
+         end
+     end
+ 
+-    if onInputChangedBoolean then
++    if focused and onInputChangedBoolean then
+         onInputChangedBoolean(path, action, value)
+     end
+ end
+ 
+ local function updateInputs(dt)
++    local focused = vr.isFocused()
++    if not focused then
++        -- A press under way when focus went (to the SteamVR dashboard, say) must not fire afterwards.
++        inputHoldTime = {}
++    end
++
+     for path, action in pairs(inputActions) do
+         local prevBoolean = action.valueBoolean
+         value = action.func()
+@@ -910,6 +922,11 @@ local function updateInputs(dt)
+             inputChangedBoolean(path, action, action.valueBoolean)
+         end
+     end
++
++    if not focused then
++        return
++    end
++
+     for path, time in pairs(inputHoldTime) do
+         local newTime = time + dt
+         if newTime > longPressTime then

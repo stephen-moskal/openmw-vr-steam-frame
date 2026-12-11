@@ -190,6 +190,7 @@ three patches.
 | Configure fails on SteamOS 0.5: "Compatibility with CMake < 3.5 has been removed" | CMake 4 refuses the minimum versions the bundled OpenSceneGraph, Bullet and OpenXR SDK declare | `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` in `build.sh` |
 | Build stops at once: "libicui18n.a, needed by 'openmw', missing and no known rule to make it" | OpenMW's bundled-ICU step doesn't declare its outputs, which Ninja requires | [Patch 04](../patches/04-bundled-icu-with-ninja.patch) |
 | B, X and Y do the same thing; so do three D-pad directions; the right Menu button does nothing | No Frame bindings in OpenMW-VR, so SteamVR emulated Oculus Touch | [Patch 05](../patches/05-frame-controller-profile.patch); see [Controllers](#controllers) |
+| On SteamOS 0.5 the game vanishes a few seconds after a save loads or you walk outdoors (segmentation fault in `libgallium`) | A depth-only `glBlitFramebuffer` of a packed depth-stencil buffer in OpenMW's transparent pass makes Mesa 27's Zink crash in the next draw call | [Patch 09](../patches/09-depth-stencil-copy.patch); see [below](#the-transparent-pass-crash-on-steamos-05) |
 | Headset rebooted during a build | Kernel bug on SteamOS 0.4.3 (`6.18.0-ge66bc2ca6f8c`): NULL-pointer dereference in `kswapd0` under memory pressure (build with 6 jobs, SteamVR, and a Steam game install at once) | Build with 4 jobs and downloads paused ([BUILDING.md](BUILDING.md#memory-pressure-can-crash-the-headset)); `journalctl -b -1` shows the oops |
 
 ### Upside-down menus and a misleading fix
@@ -201,6 +202,40 @@ That turned the menu upright but turned the 3D world upside down. Meanwhile Stea
 the unflipped eye images, showed the world upright. A screenshot of the desktop mirror window (which shows
 the eye images) settled it: the menu text was vertically flipped *inside* the eye image, while the world was
 correct. So the GUI pipeline was at fault, not SteamVR. The release tag fixes it.
+
+### The transparent-pass crash on SteamOS 0.5
+
+Found on 2026-12-11 with SteamOS 0.5.11 (Mesa 27.0.0-devel; OpenGL through Zink on Turnip). Loading a save
+made in Pelagiad crashed the game about two seconds after the world appeared, every time, with the headset
+worn or not, and with the unmodified 1.0 engine as much as with the 1.1.0 patches. The same save had
+played on SteamOS 0.4 (Mesa 26.3). A new game in the prison ship did not crash.
+
+How it was narrowed down, for the next driver problem:
+
+- **Get the crash out of the driver's worker threads.** By default the fault shows up in a Mesa thread
+  (`openmw_v:gdrv0`) with no game code on its stack. With `GALLIUM_THREAD=0 mesa_glthread=false` the same
+  crash happens in the game's draw thread, and the stack names the place:
+  `MWRender::TransparentDepthBinCallback::drawImplementation` → `osgUtil::RenderLeaf::render` → Mesa.
+- **Name the object.** The build has function symbols but no debug information. Under `gdb`, the
+  callee-saved registers of the `RenderLeaf::render` frame hold the render leaf; its drawable's name (a
+  `std::string` at offset 24 of an `osg::Object`) was `Tri Object15 0`, a shape in 21 of Morrowind's
+  models, nearly all trees and plants with transparent leaves.
+- **Rule things out one at a time.** Still crashing with: the depth-mipmap change of patch 08 reverted;
+  the focus pause of patch 06 disabled; only patches 01–04 applied; vertex buffers instead of display
+  lists (`OSG_VERTEX_BUFFER_HINT=VERTEX_BUFFER_OBJECT`); `ZINK_DEBUG=noreorder` and `norp`; `adjust
+  coverage for alpha test`, `reverse z` and `transparent postpass` each turned off.
+- **Change the engine where the stack points.** Before drawing the transparent bin, the callback copies
+  the scene's depth into a second framebuffer with `glBlitFramebuffer(..., GL_DEPTH_BUFFER_BIT, ...)`.
+  Skipping the callback's framebuffer work: no crash. Binding the framebuffers but not copying: no crash.
+  Copying depth and stencil together: no crash. So the depth-only copy of a packed depth-stencil buffer is
+  the trigger, and the object was only the first thing drawn after it.
+
+What inside Mesa goes wrong is not known (the driver has no symbols on the headset); it faults reading
+offset 16 of a null pointer. It would be worth a report to Mesa or Valve with this reproduction.
+
+A practical note from the same day: a game started from an SSH shell while someone puts the headset on
+coincided with `gamescope` hitting an assertion and SteamOS restarting the whole session. Start the game
+from the Steam library when the headset is going to be worn.
 
 ## Log messages you can ignore
 

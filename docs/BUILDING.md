@@ -94,6 +94,7 @@ reads `~/.config/openxr/1/active_runtime.json`, which on the Frame points at Ste
 | [`06-xr-focus.patch`](../patches/06-xr-focus.patch) | While the SteamVR dashboard is open or the headset is off: no input reaches the game, and game time and sound pause. |
 | [`07-xr-shutdown.patch`](../patches/07-xr-shutdown.patch) | Shuts the XR session down in order (spaces, session, instance; render threads before the GUI), the cause of the crash on quitting. |
 | [`08-render-cleanups.patch`](../patches/08-render-cleanups.patch) | Removes two sources of log noise: mipmap requests on depth-stencil textures (about 60 OpenGL errors a second) and lookups of two GUI shaders that don't exist. |
+| [`09-depth-stencil-copy.patch`](../patches/09-depth-stencil-copy.patch) | On SteamOS 0.5 the game crashed inside the graphics driver wherever transparent objects were in view. The trigger is a depth-only copy of a packed depth-stencil buffer before the transparent pass; the patch copies depth and stencil together. See [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md#the-transparent-pass-crash-on-steamos-05). |
 
 Patches 05 to 08 include work ported from [astromaddie's fork](https://github.com/astromaddie/openmw-vr-steam-frame);
 each patch file says which of its commits it came from.

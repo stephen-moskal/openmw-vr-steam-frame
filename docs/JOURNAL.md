@@ -143,4 +143,26 @@ since October. Times are the headset's.
 - SteamVR switches the display to 72 Hz for the game and back to 90 Hz afterwards, and reports a 72 fps
   target for it. Something for the performance release.
 
+## The crash nobody had seen
+
+- **12:46** A last check before handing over: load the October save from the command line. The game died
+  two seconds after Pelagiad appeared, every time. The crash was inside Mesa, in a draw call of OpenMW's
+  transparent pass.
+- **12:50–13:05** Three wrong guesses, each tested alone and each cleared: patch 08's depth-mipmap change,
+  patch 06's focus pause, display lists. Then the control that should have come first: a build with none
+  of the new engine patches crashed the same way. Not ours, then, but the engine on SteamOS 0.5.
+- **13:13** The owner put the headset on to look while a test run started from SSH was on screen.
+  `gamescope` hit an assertion and the whole session restarted. Tests stopped; from here on, runs were
+  announced and the headset stayed off during them.
+- **13:18** The owner loaded the save from the Steam library with the headset on: same crash. The same run
+  showed the Frame controllers on their native profile for the first time.
+- **13:21–13:30** Three settings cleared (alpha coverage, reverse-Z, the transparent post-pass). Then the
+  engine itself, where the stack pointed: skip the transparent pass's framebuffer work, and the scene ran
+  for a minute. Bind without copying: ran. Copy depth and stencil together: ran, with the owner walking
+  around Pelagiad in it. The depth-only copy of a packed depth-stencil buffer is what Mesa 27's Zink
+  cannot take. That is patch 09.
+- **13:38–13:46** Full build with nine patches: the save loaded three times, 80 seconds in the world each,
+  no GL errors, and a clean quit from inside the game each time, once with the crash catcher on and once
+  with reverse-Z off. Re-packaged and installed as the candidate.
+
 Not done yet: the play test in the headset, and with it the first frame-rate record on SteamOS 0.5.

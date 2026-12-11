@@ -12,6 +12,9 @@ controllers. This release fixes both.
   libraries).
 - `build.sh` works with CMake 4, which refuses the older bundled OpenSceneGraph, Bullet and OpenXR SDK
   without a compatibility setting.
+- Fixes a crash on SteamOS 0.5 a few seconds after entering any outdoor scene with trees or other
+  transparent objects in view (a segmentation fault inside the graphics driver). The engine of release 1.0
+  has the same crash on SteamOS 0.5; it did not happen on SteamOS 0.4.
 
 ### Native Steam Frame controls
 

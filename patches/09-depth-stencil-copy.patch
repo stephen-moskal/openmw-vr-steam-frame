@@ -1,6 +1,7 @@
 On SteamOS 0.5 (Mesa 27.0-devel, OpenGL through Zink on Turnip) the game crashed inside the driver a few
-seconds after the world appeared wherever a transparent object was in view, which in practice means
-anywhere with trees: a segmentation fault in the first draw call of the transparent pass.
+seconds after the world appeared: a segmentation fault in the first draw call of the transparent pass.
+Seen at Pelagiad, where the first transparent object drawn is a tree's leaves; a new game in the prison
+ship did not crash.
 
 Before drawing transparent objects, OpenMW copies the scene's depth into a second buffer for effects that
 need the depth of the opaque scene. Both buffers are packed depth-stencil, and the copy asked for the depth

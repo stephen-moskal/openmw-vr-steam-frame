@@ -171,3 +171,27 @@ since October. Times are the headset's.
   about 39 fps from the game. The same as October in Performance mode.
 - SteamVR's session summaries stopped reaching the journal after the session restart at 13:13; they are
   always in `~/.local/share/Steam/logs/vrcompositor.txt`, which `measure.sh` now reads.
+
+## The rest of the play test, and a review
+
+- **13:51–14:19** More sessions by the owner, all ending cleanly. Confirmed in the headset: the whole
+  right-handed layout (door with grip and A, B as back, jump, attack, swinging a weapon, both bumpers, the
+  D-pad quick keys, Menu, View, the trigger clicking in menus), a new game with its intro video, and the
+  Steam button menu pausing the game. An early report that the menu did not pause turned out to be a
+  session in which SteamVR never took focus from the game; the log lines patch 06 now writes at each pause
+  and resume are there to settle that kind of question.
+- **A fresh review of the whole branch** found no critical defect and three things worth fixing before a
+  tag. The Menu button opened the VR menu, the one View opens, because that is what the engine's own
+  game-menu action does in VR; the binding now opens the game menu itself. In left-handed play the
+  pointer was asked for as the right hand's, so the ray would have come out of the wrong controller.
+  And `build.sh`, run over a build tree left by release 1.0, would have kept SteamOS's FFmpeg, because
+  CMake does not look again for what it has cached; reproduced on the headset by planting the old
+  entries, then fixed by clearing them before configuring. A fourth, which the review rated lower: a new
+  game or a loaded save clears the engine's pause tags, so a save that finishes loading with the headset
+  off would have run unattended; the pause is now put back.
+- **14:20–14:25** Final package: nine patches, 33 MB, built and installed on the headset, the fixture save
+  loaded and quit through the launcher with no errors.
+
+Not exercised: the left-handed layout in the headset, and the pause being put back after a load that
+happens while the headset is off (a load started from the command line finishes before the first frame,
+so the ordinary pause covers it).

@@ -64,6 +64,7 @@ while [ $# -gt 0 ]; do
 done
 say() { echo "$(date '+%T') $*"; }
 die() { echo "bench: $*" >&2; exit 1; }
+trim() { local s=$*; s=${s#"${s%%[![:space:]]*}"}; printf '%s' "${s%"${s##*[![:space:]]}"}"; }   # no outer blanks
 
 [ -n "$MATRIX" ] && [ -f "$MATRIX" ] || die "give a matrix file (see --help)"
 [ -x "$LAUNCHER" ] || die "no launcher at $LAUNCHER (run setup.sh first)"
@@ -87,7 +88,7 @@ vr_stock() { case $1 in preferredRefreshRate) echo 72 ;; resolutionOverride) ech
 vr_get() { "$VRCMD" --settings-int "$APPKEY.$1" 2>/dev/null | tail -n 1 | sed -n 's/^.*=//p'; }
 vr_set() { "$VRCMD" --set-settings-int "$APPKEY.$1" "$2" >/dev/null 2>&1; }
 while IFS='|' read -r label _ _ vrs; do
-    case $(echo "$label" | xargs) in ''|\#*) continue ;; esac
+    case $(trim "$label") in ''|\#*) continue ;; esac
     for kv in $(echo "${vrs:-}" | tr ';' ' '); do
         key=${kv%%=*}
         [ -n "$(vr_stock "$key")" ] && [[ ${kv#*=} =~ ^[0-9]+$ ]] || die "matrix: '$kv' is not a SteamVR setting this script knows (preferredRefreshRate=<Hz>, resolutionOverride=<pixels>)"
@@ -146,8 +147,8 @@ focused() { [ "$(last_state)" = FOCUSED ]; }
 
 n=0
 while IFS='|' read -r -u 3 label overrides envs vrs; do
-    label=$(echo "$label" | xargs); overrides=$(echo "${overrides:-}" | xargs); envs=$(echo "${envs:-}" | xargs)
-    vrs=$(echo "${vrs:-}" | tr ';' ' ' | xargs)
+    label=$(trim "$label"); overrides=$(trim "${overrides:-}"); envs=$(trim "${envs:-}")
+    vrs=$(trim "$(echo "${vrs:-}" | tr ';' ' ')")
     case $label in ''|\#*) continue ;; esac
     n=$((n + 1))
     run=$OUT/$(printf '%02d' "$n")-$label

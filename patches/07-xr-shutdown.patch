@@ -11,7 +11,8 @@ corruption), which is why the launcher has run with OpenMW's crash catcher disab
   instead of zeros (still zeros if they can't be resolved).
 
 Ported from astromaddie's fork (github.com/astromaddie/openmw-vr-steam-frame, patches 04, 18, 23 and 24,
-commits c5fa9a4, c87b9f3 and eae2fdd). The fork fails startup if the GLX configuration can't be
+commits c5fa9a4, c87b9f3 and eae2fdd, with the one-argument xrDestroyDebugUtilsMessengerEXT call of its
+patch 13). The fork fails startup if the GLX configuration can't be
 resolved; here that case logs a warning and passes what upstream passed.
 
 diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
@@ -149,7 +150,7 @@ index 409179d..b212b7f 100644
 +            auto destroyDebugUtilsMessenger = reinterpret_cast<PFN_xrDestroyDebugUtilsMessengerEXT>(
 +                xrGetFunction("xrDestroyDebugUtilsMessengerEXT"));
 +            if (destroyDebugUtilsMessenger)
-+                CHECK_XRCMD(destroyDebugUtilsMessenger(mXrInstance, messenger));
++                CHECK_XRCMD(destroyDebugUtilsMessenger(messenger));
 +        }
          destroyXrInstance();
      }

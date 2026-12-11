@@ -44,6 +44,7 @@ if ldd "$OUT/openmw_vr" | grep -E "libav|libsw" | grep -v -F "$OUT/lib/" | grep 
 fi
 cp "$REPO_DIR/scripts/setup.sh" "$OUT/"
 cp "$REPO_DIR/docs/RELEASE-README.md" "$OUT/README.md"
+cp "$REPO_DIR/docs/CONTROLS.md" "$OUT/"
 # The release's source is the upstream tag plus these patches (GPL-3.0).
 cp -r "$REPO_DIR/patches" "$OUT/"
 

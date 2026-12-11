@@ -1,9 +1,9 @@
 # Building OpenMW-VR on the Steam Frame
 
 Everything here runs **on the headset**. The Frame's SteamOS VR image already includes a full native
-toolchain (GCC 15.1, CMake 3.29, Ninja 1.12, Git, Python 3), so the build needs nothing installed into the
-read-only OS and no cross-compiler. Building on the headset also guarantees the result links against exactly
-the system libraries it will run with.
+toolchain (on SteamOS 0.5.11: GCC 15.2, CMake 4.2, Ninja 1.13, Git, Python 3, autotools), so the build needs
+nothing installed into the read-only OS and no cross-compiler. Building on the headset also guarantees the
+result links against exactly the system libraries it will run with.
 
 ## Getting a shell on the headset
 
@@ -52,6 +52,7 @@ Pass overrides to `systemd-run` with `-E`, for example `-E JOBS=4`.
 | Step | Details |
 |---|---|
 | Boost 1.83.0 | SteamOS ships Boost's runtime libraries but no headers or CMake files. OpenMW needs `program_options` and `iostreams`, so they're built as static libraries into `~/openmw-vr/deps`. Only `stream.hpp` is used from iostreams, so it's built without compression filters. |
+| FFmpeg 7.1.6 | A small private FFmpeg, as shared libraries in `~/openmw-vr/deps/lib`: the formats Morrowind and common mods play (Bink, MP3, WAV, Ogg Vorbis, Opus, FLAC and a few video codecs), no external codec libraries, LGPL. The download is checked against a pinned SHA-256. See [Why FFmpeg and ICU are not SteamOS's](#why-ffmpeg-and-icu-are-not-steamoss). |
 | Source | Shallow clone of the **`openmw-vr-0.51-rc1`** tag from `https://gitlab.com/madsbuvi/openmw` into `~/openmw-vr/src`. Not the `openmw-vr` branch: see [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md#which-openmw-vr-source-to-build). |
 | Patches | Applies each file in [`patches/`](../patches) unless it's already applied. |
 | Configure | CMake with Ninja, `Release`. OpenMW's options are set to download and statically link the libraries SteamOS doesn't have (table below). The launcher, editor and wizard (Qt tools) aren't built. |
@@ -61,7 +62,7 @@ Pass overrides to `systemd-run` with `-E`, for example `-E JOBS=4`.
 
 | From SteamOS (dynamically linked) | Downloaded and linked statically by OpenMW's CMake | Built by build.sh |
 |---|---|---|
-| SDL2 2.30, FFmpeg 7.0, OpenAL Soft 1.23, LuaJIT 2.1, ICU 74, SQLite 3.45, LZ4, zlib, FreeType, libpng, libjpeg, X11, OpenGL (libglvnd → Mesa Zink) | OpenSceneGraph 3.6.5 (OpenMW's fork, commit `01cc2b58`), Bullet 3.17 (double precision), MyGUI 3.4.3, recastnavigation (OpenMW's fork, `03259f32`), yaml-cpp (`c2680200`), OpenXR SDK `release-1.0.24` (static loader with bundled jsoncpp) | Boost 1.83.0 (`program_options`, `iostreams`) |
+| SDL2, OpenAL Soft, LuaJIT, SQLite, LZ4, zlib, FreeType, libpng, libjpeg, X11, OpenGL (libglvnd → Mesa Zink) | OpenSceneGraph 3.6.5 (OpenMW's fork, commit `01cc2b58`), Bullet 3.17 (double precision), MyGUI 3.4.3, recastnavigation (OpenMW's fork, `03259f32`), yaml-cpp (`c2680200`), ICU 70.1 (with OpenMW's data filter), OpenXR SDK `release-1.0.24` (static loader with bundled jsoncpp) | Boost 1.83.0 (`program_options`, `iostreams`, static); FFmpeg 7.1.6 (shared, shipped in the release's `lib/`) |
 
 The OpenXR loader is built into the binary, so nothing needs installing for OpenXR either. At runtime it
 reads `~/.config/openxr/1/active_runtime.json`, which on the Frame points at SteamVR's ARM64 runtime.
@@ -73,6 +74,9 @@ reads `~/.config/openxr/1/active_runtime.json`, which on the Frame points at Ste
 | `OPENMW_USE_SYSTEM_OSG/BULLET/MYGUI/YAML_CPP=OFF` | Not packaged on SteamOS; OpenMW fetches pinned versions |
 | `OPENMW_USE_SYSTEM_RECASTNAVIGATION=OFF` | Same (this is OpenMW's default) |
 | `CMAKE_PREFIX_PATH=~/openmw-vr/deps`, `Boost_USE_STATIC_LIBS=ON` | Use the Boost built above |
+| `CMAKE_POLICY_VERSION_MINIMUM=3.5` | CMake 4 refuses projects that declare a minimum version below 3.5, which the bundled OpenSceneGraph (2.8), Bullet (2.4.3) and OpenXR SDK (3.0) do |
+| `OPENMW_USE_SYSTEM_ICU=OFF` | OpenMW's own static ICU, so a SteamOS ICU update can't break the binary ([patch 04](../patches/04-bundled-icu-with-ninja.patch) makes that build work under Ninja) |
+| `CMAKE_BUILD_RPATH=$ORIGIN/lib` | A packaged release finds its FFmpeg in `lib/` next to the binaries. In the build tree that directory doesn't exist and the loader goes on to `~/openmw-vr/deps/lib`, which CMake adds by itself |
 | `CMAKE_CXX_FLAGS="-include cstdint"` | Some pinned dependencies predate GCC 13, which stopped including `<cstdint>` transitively; a precaution for GCC 15 |
 | `BUILD_OPENMW_VR=ON`, `BUILD_OPENMW=ON`, `BUILD_MWINIIMPORTER=ON` | The VR game, the same engine without VR, and the Morrowind.ini importer `setup.sh` uses |
 | `BUILD_LAUNCHER/OPENCS/WIZARD=OFF` | Qt tools aren't needed and would pull in more of Qt |
@@ -85,13 +89,33 @@ reads `~/.config/openxr/1/active_runtime.json`, which on the Frame points at Ste
 | [`01-skip-osgdb-dae-without-collada.patch`](../patches/01-skip-osgdb-dae-without-collada.patch) | SteamOS has no COLLADA DOM, so the fetched OpenSceneGraph never builds its `.dae` plugin, and OpenMW's configure step fails on the missing `osgdb_dae` target. The patch drops the plugin when COLLADA is missing. Vanilla Morrowind models are NIF, so only some mods notice. |
 | [`02-shadowmanager-guard.patch`](../patches/02-shadowmanager-guard.patch) | OpenMW-VR's VR GUI and laser pointer set up their render state before OpenMW has created its ShadowManager, which aborts startup with "No ShadowManager exists yet". The patch only disables shadows on them once a ShadowManager exists. The upstream source already comments out a third such call for the same reason. |
 | [`03-larger-vr-ui.patch`](../patches/03-larger-vr-ui.patch) | Makes every auto-sized VR menu and HUD panel about a third larger (768 instead of 1024 pixels per meter), so Morrowind's small text is easier to read. The panels' render textures keep their size, so it costs no GPU time. Optional. |
+| [`04-bundled-icu-with-ninja.patch`](../patches/04-bundled-icu-with-ninja.patch) | OpenMW's bundled-ICU build doesn't tell Ninja which libraries it produces, so the build stops at once with "no known rule to make libicui18n.a". The patch declares them. |
+| [`05-frame-controller-profile.patch`](../patches/05-frame-controller-profile.patch) | Native bindings for the Frame controllers and their default layout ([CONTROLS.md](CONTROLS.md)); without it SteamVR presents them as emulated Oculus Touch with several buttons merged. Also makes the game menu and quick keys bindable, the stick dead zone a setting, and carries bindings saved by an earlier release forward. |
+| [`06-xr-focus.patch`](../patches/06-xr-focus.patch) | While the SteamVR dashboard is open or the headset is off: no input reaches the game, and game time and sound pause. |
+| [`07-xr-shutdown.patch`](../patches/07-xr-shutdown.patch) | Shuts the XR session down in order (spaces, session, instance; render threads before the GUI), the cause of the crash on quitting. |
+| [`08-render-cleanups.patch`](../patches/08-render-cleanups.patch) | Removes two sources of log noise: mipmap requests on depth-stencil textures (about 60 OpenGL errors a second) and lookups of two GUI shaders that don't exist. |
+
+Patches 05 to 08 include work ported from [astromaddie's fork](https://github.com/astromaddie/openmw-vr-steam-frame);
+each patch file says which of its commits it came from.
+
+`scripts/check.sh` checks, without a headset, that every patch applies in order to a clean checkout of
+the pinned tag and that the patched VR scripts still parse. Run it after changing a patch.
 
 ## Build output
 
 `~/openmw-vr/build` is also the install: the engine runs in place, with its local `openmw.cfg` pointing at
 `./resources`. The files that matter are `openmw_vr`, `openmw`, `openmw-iniimporter`, `openmw.cfg`,
-`defaults.bin`, `overrides.bin`, `gamecontrollerdb.txt`, `openxrinteractionprofiles.xml` and `resources/`.
-`scripts/package.sh` copies exactly those into the binary release.
+`defaults.bin`, `overrides.bin`, `gamecontrollerdb.txt`, `openxrinteractionprofiles.xml` and `resources/`,
+plus the FFmpeg libraries in `~/openmw-vr/deps/lib`. `scripts/package.sh` copies exactly those into the
+binary release (the FFmpeg libraries into its `lib/`).
+
+## Why FFmpeg and ICU are not SteamOS's
+
+Release 1.0 linked against SteamOS's FFmpeg and ICU. SteamOS 0.5 replaced both (FFmpeg 7 → 8, ICU 74 → 78),
+the library names changed with them, and the 1.0 binary could no longer start: `setup.sh` listed eight
+missing libraries. Whether this OpenMW builds against FFmpeg 8 at all is untested. Since 1.1.0 the build makes its own FFmpeg 7.1 and links
+OpenMW's bundled ICU statically, so neither depends on the SteamOS of the day. The remaining SteamOS
+libraries (SDL2, OpenAL, LuaJIT and the system ones) have kept their names for years.
 
 ## Timing and resources
 
@@ -125,11 +149,15 @@ less likely:
 - **A new OpenMW-VR release:** `REF=<new tag> scripts/build.sh`. The script switches the checkout,
   re-applies the patches and rebuilds what changed. A patch that no longer applies stops the build;
   check whether upstream fixed that issue and drop or refresh the patch.
-- **A SteamOS update:** the build keeps working as long as SteamOS still ships the same library versions.
-  It survived the 0.4.2 → 0.4.3 update. If `ldd ~/openmw-vr/build/openmw_vr | grep "not found"` prints
-  anything, delete `~/openmw-vr/build` and run `build.sh` again.
+- **A SteamOS update:** the build keeps working as long as SteamOS keeps the names of the libraries it
+  still takes from it (SDL2, OpenAL, LuaJIT and system libraries). If
+  `ldd ~/openmw-vr/build/openmw_vr | grep "not found"` prints anything, delete `~/openmw-vr/build` and run
+  `build.sh` again.
 
 ## Uninstalling
+
+`scripts/setup.sh --uninstall` removes the launcher and lists what else is on the headset. To remove
+everything by hand:
 
 ```sh
 rm -rf ~/openmw-vr ~/openmw-vr-steam-frame      # build, binaries, launcher, scripts

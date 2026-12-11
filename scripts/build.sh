@@ -22,8 +22,8 @@ REF=${REF:-openmw-vr-0.51-rc1}
 BOOST_VER=1.83.0   # header-only use plus two static libraries; independent of SteamOS's boost-libs
 BOOST_DIR=boost_${BOOST_VER//./_}
 # FFmpeg is built here instead of taken from SteamOS: SteamOS 0.5 moved to FFmpeg 8 (libavcodec.so.62),
-# which stranded the 1.0 release (linked against .61), and OpenMW's audio code still uses the old
-# channel-layout fields. 7.1 is the series 1.0 was built against.
+# which stranded the 1.0 release (linked against .61). 7.1 is the series 1.0 was built against; this
+# OpenMW is untested against FFmpeg 8.
 FFMPEG_VER=7.1.6
 FFMPEG_SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f   # ffmpeg.org tarball, 2026-12-11
 

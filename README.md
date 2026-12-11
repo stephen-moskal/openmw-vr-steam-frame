@@ -36,10 +36,10 @@ Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205):
   1.0; loading a save outdoors, which crashed on SteamOS 0.5 until
   [patch 09](patches/09-depth-stencil-copy.patch); quitting cleanly from the menu and from inside the game.
 - In the headset, from the Steam library: loading a save and walking around Pelagiad; a new game with its
-  intro video; opening a door with grip and A; B as back; jumping, attacking and swinging a weapon; both
-  bumpers; the trigger clicking in menus; the Steam button menu pausing the game; a quicksave; quitting.
-- Not yet tried in the headset: the D-pad quick keys, the Menu and View buttons, and the left-handed
-  layout.
+  intro video; every input of the right-handed layout (opening a door with grip and A, B as back, jumping,
+  attacking and swinging a weapon, both bumpers, the D-pad quick keys, the Menu and View buttons, the
+  trigger clicking in menus); the Steam button menu pausing the game; a quicksave; quitting.
+- Not yet tried in the headset: the left-handed layout.
 
 Release 1.0 was tested on SteamOS 0.4.2 and 0.4.3 with SteamVR 2.18.
 

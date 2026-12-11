@@ -12,15 +12,20 @@ set -euo pipefail
 REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
 PATCHES=$REPO_DIR/patches
 ROOT=${ROOT:-$HOME/openmw-vr}
-DEPS=$ROOT/deps    # Boost install prefix
+DEPS=$ROOT/deps    # install prefix for the libraries built here (Boost, FFmpeg)
 SRC=$ROOT/src      # OpenMW-VR checkout
 BUILD=$ROOT/build
 JOBS=${JOBS:-4}   # 6 is faster, but see docs/BUILDING.md on memory pressure
 # Latest OpenMW-VR release. The openmw-vr branch the install docs point at stops at the upstream 0.51
 # merge and lacks the fixes made for this release (e.g. upside-down, misplaced VR menus).
 REF=${REF:-openmw-vr-0.51-rc1}
-BOOST_VER=1.83.0   # matches SteamOS's boost-libs runtime
+BOOST_VER=1.83.0   # header-only use plus two static libraries; independent of SteamOS's boost-libs
 BOOST_DIR=boost_${BOOST_VER//./_}
+# FFmpeg is built here instead of taken from SteamOS: SteamOS 0.5 moved to FFmpeg 8 (libavcodec.so.62),
+# which stranded the 1.0 release (linked against .61), and OpenMW's audio code still uses the old
+# channel-layout fields. 7.1 is the series 1.0 was built against.
+FFMPEG_VER=7.1.6
+FFMPEG_SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f   # ffmpeg.org tarball, 2026-12-11
 
 mkdir -p "$ROOT/logs" "$ROOT/dl"
 exec >>"$ROOT/logs/build.log" 2>&1
@@ -44,6 +49,35 @@ if [ ! -f "$DEPS/lib/cmake/Boost-$BOOST_VER/BoostConfig.cmake" ]; then
     ./b2 -j"$JOBS" link=static variant=release threading=multi cxxflags=-fPIC -sNO_COMPRESSION=1 install
 fi
 
+# A small private FFmpeg: shared libraries with only the formats Morrowind and common mods play (Bink
+# video, MP3, WAV, plus Ogg/Vorbis, Opus, FLAC and a few video codecs), no external codec libraries.
+# package.sh ships these five libraries in the release's lib/ directory (LGPL: no --enable-gpl here).
+if [ ! -f "$DEPS/lib/pkgconfig/libavcodec.pc" ]; then
+    step "FFmpeg $FFMPEG_VER"
+    cd "$ROOT/dl"
+    if [ ! -f "ffmpeg-$FFMPEG_VER.tar.xz" ]; then
+        curl -fL --retry 3 -o "ffmpeg-$FFMPEG_VER.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz"
+    fi
+    echo "$FFMPEG_SHA256  ffmpeg-$FFMPEG_VER.tar.xz" | sha256sum -c -
+    rm -rf "ffmpeg-$FFMPEG_VER"
+    tar xJf "ffmpeg-$FFMPEG_VER.tar.xz"
+    cd "ffmpeg-$FFMPEG_VER"
+    ./configure --prefix="$DEPS" --enable-shared --disable-static --enable-pic \
+        --disable-programs --disable-doc --disable-network --disable-autodetect \
+        --disable-avdevice --disable-avfilter --disable-everything \
+        --enable-protocol=file \
+        --enable-demuxer=bink,mp3,wav,ogg,flac,matroska,mov,avi,aac,mpegps \
+        --enable-parser=mpegaudio,vorbis,opus,flac,aac,h264,vp8,vp9,mpeg4video,mpegvideo \
+        --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,mp3,mp3float,mp2,vorbis,opus,flac,aac \
+        --enable-decoder=theora,vp8,vp9,h264,mpeg4,mpeg1video,mpeg2video,adpcm_ms,adpcm_ima_wav \
+        --enable-decoder=pcm_s16le,pcm_s16be,pcm_u8,pcm_s8,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw
+    make -j"$JOBS"
+    make install
+fi
+# Make OpenMW's FindFFmpeg pick this FFmpeg, not SteamOS's (whose headers sit in /usr/include).
+export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export FFMPEG_HOME="$DEPS"
+
 if [ ! -d "$SRC/.git" ]; then
     step "Clone $REF"
     git clone --depth 1 --branch "$REF" https://gitlab.com/madsbuvi/openmw.git "$SRC"
@@ -66,14 +100,23 @@ done
 # so OpenMW's CMake downloads and builds them statically. The Qt tools (launcher, editor, wizard)
 # are skipped. "-include cstdint" guards the older bundled deps against GCC 13+ no longer pulling
 # in <cstdint> transitively.
+#   CMAKE_POLICY_VERSION_MINIMUM: CMake 4 (SteamOS 0.5) refuses projects that declare a minimum below
+#     3.5, which the bundled OSG (2.8), Bullet (2.4.3) and OpenXR SDK (3.0) do.
+#   OPENMW_USE_SYSTEM_ICU=OFF: OpenMW's own static ICU (with its small data filter), so a SteamOS ICU
+#     update (74 -> 78 stranded the 1.0 release) can't break the binary.
+#   CMAKE_BUILD_RPATH: a packaged release finds its FFmpeg in lib/ next to the binaries; in the build
+#     tree that directory doesn't exist and the loader falls through to $DEPS/lib, which CMake adds.
 step "Configure"
 cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_CXX_FLAGS="-include cstdint" \
     -DCMAKE_PREFIX_PATH="$DEPS" \
+    -DCMAKE_BUILD_RPATH='$ORIGIN/lib' \
     -DBoost_USE_STATIC_LIBS=ON \
     -DOPENMW_USE_SYSTEM_OSG=OFF -DOPENMW_USE_SYSTEM_BULLET=OFF -DOPENMW_USE_SYSTEM_MYGUI=OFF \
     -DOPENMW_USE_SYSTEM_YAML_CPP=OFF -DOPENMW_USE_SYSTEM_RECASTNAVIGATION=OFF \
+    -DOPENMW_USE_SYSTEM_ICU=OFF \
     -DBUILD_OPENMW_VR=ON -DBUILD_OPENMW=ON -DBUILD_MWINIIMPORTER=ON \
     -DBUILD_LAUNCHER=OFF -DBUILD_OPENCS=OFF -DBUILD_WIZARD=OFF -DBUILD_ESSIMPORTER=OFF \
     -DBUILD_BSATOOL=OFF -DBUILD_ESMTOOL=OFF -DBUILD_NIFTEST=OFF \

@@ -132,6 +132,10 @@ cat >"$LAUNCHER" <<EOF
 # OpenMW-VR can crash while shutting down, and OpenMW's crash catcher then hangs with the game stuck
 # in the headset. Without it a shutdown crash just ends the process.
 export OPENMW_DISABLE_CRASH_CATCHER=1
+# SteamOS's graphics drivers write a marker into the kernel's trace buffer at every draw call, which
+# halves this game's frame rate. This library makes them skip it (shim/no_trace_marker.c). Take the line
+# out to trace the game with gpuvis.
+[ -f "$OPENMW_DIR/lib/no_trace_marker.so" ] && export LD_PRELOAD="$OPENMW_DIR/lib/no_trace_marker.so\${LD_PRELOAD:+:\$LD_PRELOAD}"
 exec "$OPENMW_DIR/openmw_vr" "\$@"
 EOF
 chmod +x "$LAUNCHER"

@@ -91,4 +91,18 @@ check "  keeps saves and settings" test -e "$h/.local/share/openmw/saves/a.omwsa
 
 check "an unknown option is refused" bash -c '! "$@"' _ run "$h" --frobnicate
 
+# --- the launcher and the trace-marker library (shim/no_trace_marker.c). A release that has the library
+# gets it loaded ahead of whatever Steam preloads; one that does not is started as before.
+cp -a "$T/game" "$T/game-shim"; mkdir -p "$T/game-shim/lib"; : >"$T/game-shim/lib/no_trace_marker.so"
+printf '#!/bin/bash\necho "preload=${LD_PRELOAD:-} args=$*"\n' >"$T/game-shim/openmw_vr"
+printf '#!/bin/bash\necho "preload=${LD_PRELOAD:-} args=$*"\n' >"$T/game/openmw_vr"
+h=$(new_home shim main)
+check "a release with the trace-marker library sets up" run "$h" "$T/game-shim"
+check "  its launcher loads the library into the game" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload=$T/game-shim/lib/no_trace_marker.so args="
+check "  ahead of what was already preloaded, which is kept" test "$(LD_PRELOAD=/steam/overlay.so "$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload=$T/game-shim/lib/no_trace_marker.so:/steam/overlay.so args="
+check "  and still passes its arguments on" test "$("$h/openmw-vr/OpenMW-VR" --load-savegame "a save" 2>/dev/null)" = "preload=$T/game-shim/lib/no_trace_marker.so args=--load-savegame a save"
+h=$(new_home noshim main)
+check "a release without the library sets up" run "$h" "$T/game"
+check "  and its launcher preloads nothing" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload= args="
+
 if [ "$failures" = 0 ]; then echo "setup.sh: all tests passed"; else echo "setup.sh: $failures test(s) failed"; exit 1; fi

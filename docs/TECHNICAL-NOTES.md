@@ -237,6 +237,43 @@ A practical note from the same day: a game started from an SSH shell while someo
 coincided with `gamescope` hitting an assertion and SteamOS restarting the whole session. Start the game
 from the Steam library when the headset is going to be worn.
 
+### The driver thread that was writing text
+
+Found on 2026-12-11 (SteamOS 0.5.11), and the reason the game ran at half the display rate since release
+1.0. What it was:
+
+- SteamOS builds Mesa with support for [gpuvis](https://github.com/mikesart/gpuvis) tracing,
+  keeps the kernel's trace buffer switched on (`/sys/kernel/tracing/tracing_on` is 1) and lets every
+  user write to it (`trace_marker` has mode `--w--w--w-`).
+- With that, Mesa writes a marker at the start and at the end of each traced driver function: it formats
+  a line of text (`vsnprintf`) and hands it to the kernel (`write`). One traced function,
+  `st_draw_gallium`, runs for every OpenGL draw call; `zink_buffer_map` and others add to it.
+- A native Vulkan game makes few such calls. OpenMW through Zink makes a few thousand draw calls a frame,
+  so the driver's thread (`gdrv0`) spent 12 of its 17 ms per frame writing markers into a small ring
+  buffer (it held 458 lines when we looked). That thread was the slowest stage of the frame.
+
+This Mesa has no setting to turn the markers off (we found none), but it gives up quietly when it cannot
+open the marker file. [`shim/no_trace_marker.c`](../shim/no_trace_marker.c) is a small library that makes
+exactly that one `open` fail for the game; `build.sh` builds it into `lib/` and the launcher loads it with
+`LD_PRELOAD`. The numbers are in [PERFORMANCE.md](PERFORMANCE.md). Anything else that draws with OpenGL on
+SteamOS 0.5 pays the same cost and can use the same library:
+`LD_PRELOAD=/path/to/no_trace_marker.so %command%`.
+
+How it was found, for the next time a frame is slow for no visible reason:
+
+- **The frame rate said nothing.** SteamVR holds a game that misses the display rate at exactly half of
+  it, so sixteen different configurations all measured 36.0 fps
+  ([series 02](PERFORMANCE.md#december-2026-where-the-time-went)).
+- **CPU time per thread did.** `scripts/bench.sh` now records how much CPU time each thread used per
+  frame (`benchtool.py threads <run>`). The busiest thread was not the game's: it was Mesa's
+  `openmw_v:gdrv0`, and more than half of its time was spent inside the kernel.
+- **`perf` named the place.** `perf record -g -p <pid>` works on the headset without root. The driver has
+  no symbols, but the call chain of the kernel samples ended at one address in `libgallium`, and
+  `objdump -d` around that address showed a call to `vsnprintf` followed by a call to `write`.
+- **The trace buffer confirmed it.** `/sys/kernel/tracing/trace` is readable by the `perf` group, which
+  the `steamos` user is in. It was full of `mesa:st_draw_gallium (begin_ctx=…)` lines from `openmw_vr`,
+  and `/proc/<pid>/fd` showed the game holding `trace_marker` open four times.
+
 ## Log messages you can ignore
 
 | Message | Meaning |
@@ -257,7 +294,10 @@ from the Steam library when the headset is going to be worn.
 | SteamVR client log for the app | `journalctl --user \| grep xrclient_openmw_vr`: chosen resolution, app key, rejected bindings |
 | Exact GL errors | Run with `MESA_DEBUG=1`; Mesa prints the failing call and the reason ([`scripts/diag.sh`](../scripts/diag.sh)) |
 | What the game renders | With `[VR] mirror texture = true`, the desktop window shows the eye images; `xwininfo -display :0 -root -tree` finds it, `xwd -display :0 -id <id>` grabs it, and `ffmpeg` turns the `.xwd` into PNG ([`scripts/diag.sh`](../scripts/diag.sh)). SteamVR only requests frames while the headset is worn. |
-| SteamVR tool | `/opt/steamvr/bin/linuxarm64/vrcmd` has `--stats`, `--statsLoop`, `--screenshot` and settings get/set options (we didn't need them) |
+| SteamVR tool | `/opt/steamvr/bin/linuxarm64/vrcmd` reads and sets SteamVR's settings (`--settings-int steam.app.<shortcut id>.preferredRefreshRate`, `--set-settings-int …`; booleans take `1` or `0`) and hides the dashboard (`--hidedashboard`). It can set a key but not remove one |
+| CPU time per thread | `scripts/benchtool.py snapshot <pid>` twice, or a bench run and `benchtool.py threads <run directory>`: milliseconds of CPU per frame for each thread, and how much of it in the kernel |
+| Where a thread spends its time | `perf record -F 799 -g -p <pid> -- sleep 20`, then `perf report --stdio --no-children --sort dso,symbol` (add `--tid <thread id>`); works without root. Kernel symbols are hidden, user-space call chains are not |
+| What is written to the kernel's trace buffer | `cat /sys/kernel/tracing/trace` (readable by the `perf` group) |
 | Clocks | `/sys/class/devfreq/3d00000.gpu/{cur_freq,max_freq,trans_stat}`; `/sys/devices/system/cpu/cpufreq/policy*/scaling_{cur,max}_freq` |
 | Power settings | `steamosctl get-performance-profile`, `get-cpu-boost-state`, `get-gpu-performance-level`, … |
 | Thermal throttling | `/sys/class/thermal/cooling_device*/{type,cur_state}` (non-zero means throttling) |

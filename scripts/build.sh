@@ -119,7 +119,7 @@ fi
 #   OPENMW_USE_SYSTEM_ICU=OFF: OpenMW's own static ICU (with its small data filter), so a SteamOS ICU
 #     update (74 -> 78 stranded the 1.0 release) can't break the binary.
 #   CMAKE_BUILD_RPATH: a packaged release finds its FFmpeg in lib/ next to the binaries; in the build
-#     tree that directory doesn't exist and the loader falls through to $DEPS/lib, which CMake adds.
+#     tree that directory holds no FFmpeg and the loader falls through to $DEPS/lib, which CMake adds.
 #   -U 'FFmpeg_*': forget where FFmpeg was found last time. A build tree made by release 1.0 has SteamOS's
 #     FFmpeg in its cache, and CMake does not look again for what it has cached.
 step "Configure"
@@ -141,6 +141,13 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja -U 'FFmpeg_*' \
 # -k 0: keep compiling past failures so every broken file shows up in one pass.
 step "Build (-j$JOBS)"
 cmake --build "$BUILD" -j "$JOBS" -- -k 0
+
+# The library that keeps the graphics drivers from writing a trace marker at every draw call (see the
+# top of shim/no_trace_marker.c). It goes in lib/ next to openmw_vr, where the launcher looks for it; the
+# FFmpeg libraries are still found in $DEPS/lib, the next place the binaries look.
+step "Trace-marker library"
+mkdir -p "$BUILD/lib"
+gcc -O2 -fPIC -shared -Wall -Wextra -o "$BUILD/lib/no_trace_marker.so" "$REPO_DIR/shim/no_trace_marker.c"
 
 step "DONE"
 echo OK >"$ROOT/logs/status"

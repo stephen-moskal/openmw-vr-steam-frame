@@ -36,7 +36,8 @@ done
 for t in "$REPO_DIR"/tests/*.test.sh; do
     [ -e "$t" ] || continue
     if bash "$t" >"${TMPDIR:-/tmp}/check-test.$$" 2>&1; then
-        ok "$(basename "$t") ($(grep -c '^ok' "${TMPDIR:-/tmp}/check-test.$$") tests)"
+        if grep -q '^ok' "${TMPDIR:-/tmp}/check-test.$$"; then ok "$(basename "$t") ($(grep -c '^ok' "${TMPDIR:-/tmp}/check-test.$$") tests)"
+        else skip "$(basename "$t"): $(sed -n 's/^skip *//p' "${TMPDIR:-/tmp}/check-test.$$" | head -n 1)"; fi
     else
         bad "$(basename "$t"): $(grep '^FAIL' "${TMPDIR:-/tmp}/check-test.$$" | head -n 3 | tr '\n' ';')"
     fi

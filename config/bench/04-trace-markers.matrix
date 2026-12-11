@@ -1,0 +1,19 @@
+# Series 04: Mesa's trace markers, multiview and the display rate (unattended).
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+# The bench starts the game as the launcher does, with lib/no_trace_marker.so loaded ("quiet"). A run
+# with "LD_PRELOAD=" goes without it ("markers"), which is how the game ran up to release 1.1.0.
+# The multiview runs ("mv") use a second build, made from the multiview branch (patch 11) under
+# ~/openmw-vr-mv; that build without the setting is the new OpenSceneGraph alone ("mv-off").
+markers-1     |                        | LD_PRELOAD=                              |
+quiet-1       |                        |                                          |
+quiet-mv-1    | Stereo/multiview=true  | game=~/openmw-vr-mv/build                |
+markers-2     |                        | LD_PRELOAD=                              |
+quiet-2       |                        |                                          |
+quiet-mv-2    | Stereo/multiview=true  | game=~/openmw-vr-mv/build                |
+quiet-90      |                        |                                          | preferredRefreshRate=90
+quiet-mv-90   | Stereo/multiview=true  | game=~/openmw-vr-mv/build                | preferredRefreshRate=90
+quiet-120     |                        |                                          | preferredRefreshRate=120
+quiet-mv-120  | Stereo/multiview=true  | game=~/openmw-vr-mv/build                | preferredRefreshRate=120
+quiet-mv-off  |                        | game=~/openmw-vr-mv/build                |
+markers-mv    | Stereo/multiview=true  | game=~/openmw-vr-mv/build LD_PRELOAD=    |
+quiet-3       |                        |                                          |

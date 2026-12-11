@@ -16,7 +16,8 @@
 #       at-90-hz              |                                         |                     | preferredRefreshRate=90
 #     Overrides are 'Section/key=value', several separated by ';'. They are applied to a copy of your
 #     settings.cfg for that run only. The environment column takes 'NAME=value' entries separated by
-#     spaces; 'game=DIR' among them runs the openmw_vr in DIR for that run (to compare two builds). The
+#     spaces; 'game=DIR' among them runs the openmw_vr in DIR for that run (to compare two builds), and
+#     'LD_PRELOAD=' starts the game without the trace-marker library the launcher normally loads. The
 #     fourth column sets SteamVR's own per-game settings (preferredRefreshRate in Hz, resolutionOverride
 #     in pixels per eye side), several separated by ';'.
 #   --unattended  nobody in the headset: for the length of the series SteamVR is told not to pause when the
@@ -164,6 +165,8 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
         echo 'export OPENMW_DISABLE_CRASH_CATCHER=1'
         echo "export OPENMW_OSG_STATS_FILE='$run/frames.osgstats' OPENMW_OSG_STATS_LIST=times"
         [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
+        # As the real launcher does (setup.sh); a run with 'LD_PRELOAD=' in its environment column goes without.
+        [ -f "$game/lib/no_trace_marker.so" ] && echo "export LD_PRELOAD='$game/lib/no_trace_marker.so'\${LD_PRELOAD:+:\$LD_PRELOAD}"
         for e in $envs; do case $e in game=*) ;; *) echo "export $e" ;; esac; done
         echo "exec '$game/openmw_vr' --load-savegame '$SAVE'"
     } >"$LAUNCHER"

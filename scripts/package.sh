@@ -37,6 +37,10 @@ for lib in avcodec avformat avutil swscale swresample; do
     ls "$OUT"/lib/lib$lib.so.* >/dev/null   # fails the script if the library is missing
 done
 strip --strip-unneeded "$OUT"/lib/*.so.*
+# The library the launcher preloads so that the drivers write no trace markers (shim/no_trace_marker.c).
+cp "$BUILD/lib/no_trace_marker.so" "$OUT/lib/"
+strip --strip-unneeded "$OUT/lib/no_trace_marker.so"
+mkdir -p "$OUT/shim" && cp "$REPO_DIR/shim/no_trace_marker.c" "$OUT/shim/"
 if ldd "$OUT/openmw_vr" | grep -E "libav|libsw" | grep -v -F "$OUT/lib/" | grep -q .; then
     echo "the packaged openmw_vr does not resolve FFmpeg from its own lib/ directory:" >&2
     ldd "$OUT/openmw_vr" | grep -E "libav|libsw" >&2
@@ -81,6 +85,7 @@ lib/: FFmpeg $(basename "$FFMPEG_SRC" | sed 's/^ffmpeg-//') from https://ffmpeg.
   LGPL (no --enable-gpl); replace the files in lib/ to use another build. Configured with:
   $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$FFMPEG_SRC/config.h" | sed "s|--prefix=[^ ]* ||")
 ICU 70.1 (OpenMW's bundled build) is linked into the binaries.
+lib/no_trace_marker.so: built from shim/no_trace_marker.c (in this release), GPL-3.0 like the rest of this repository.
 EOF
 
 XZ_OPT=-T4 tar -C "$ROOT/dist" -cJf "$ROOT/dist/$NAME.tar.xz" "$NAME"

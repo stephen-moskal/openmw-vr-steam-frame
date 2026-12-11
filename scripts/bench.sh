@@ -7,7 +7,7 @@
 # headset, lets the scene settle, measures, and asks the game to quit. Sit still and look straight ahead;
 # nothing has to be pressed. Run it on the headset, from SSH or Konsole.
 #
-# Usage: bench.sh [--save FILE] [--warmup SECONDS] [--measure SECONDS] MATRIX
+# Usage: bench.sh [--unattended] [--game DIR] [--save FILE] [--warmup SECONDS] [--measure SECONDS] MATRIX
 #   MATRIX is a text file with one run per line (# starts a comment):
 #       label | settings.cfg overrides | environment
 #       baseline              |                                         |
@@ -15,6 +15,12 @@
 #       no-threaded-gl        |                                         | mesa_glthread=false
 #     Overrides are 'Section/key=value', several separated by ';'. They are applied to a copy of your
 #     settings.cfg for that run only.
+#   --unattended  nobody in the headset: for the length of the series SteamVR is told not to pause when the
+#                 headset is not worn, and the game is told to take the head as level and facing forward
+#                 (OPENMW_VR_LEVEL_HEAD, see patches/10), so the headset can lie anywhere. Do not move it
+#                 during the series. The view is not the one a person had, so compare unattended runs
+#                 only with each other.
+#   --game DIR    run the openmw_vr in DIR (a build directory, say), not the installed one
 #   --save FILE   the save every run loads (default: the newest in $ROOT/fixtures, else your newest save)
 #   --warmup S    seconds to let the scene settle before measuring (default 12)
 #   --measure S   seconds measured (default 35)
@@ -31,15 +37,18 @@ LAUNCHER=${LAUNCHER:-$ROOT/OpenMW-VR}
 CFG=$HOME/.config/openmw/settings.cfg
 LOG=$HOME/.config/openmw/openmw.log
 VRLOG=$HOME/.local/share/Steam/logs/vrcompositor.txt
-SAVE= WARMUP=12 MEASURE=35 MATRIX=
+VRCMD=/opt/steamvr/bin/linuxarm64/vrcmd
+SAVE= WARMUP=12 MEASURE=35 MATRIX= UNATTENDED=0 GAME=
 FOCUS_WAIT=${BENCH_FOCUS_WAIT:-180}   # how long a run waits for the headset to be put on
 
 while [ $# -gt 0 ]; do
     case $1 in
+        --unattended) UNATTENDED=1 ;;
+        --game) GAME=$2; shift ;;
         --save) SAVE=$2; shift ;;
         --warmup) WARMUP=$2; shift ;;
         --measure) MEASURE=$2; shift ;;
-        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
         *) MATRIX=$1 ;;
     esac
@@ -51,8 +60,8 @@ die() { echo "bench: $*" >&2; exit 1; }
 [ -n "$MATRIX" ] && [ -f "$MATRIX" ] || die "give a matrix file (see --help)"
 [ -x "$LAUNCHER" ] || die "no launcher at $LAUNCHER (run setup.sh first)"
 [ -f "$CFG" ] || die "no $CFG (start the game once first)"
-GAME=$(sed -n 's/^exec "\(.*\)\/openmw_vr".*/\1/p' "$LAUNCHER")
-[ -x "$GAME/openmw_vr" ] || die "could not read the game directory from $LAUNCHER"
+[ -n "$GAME" ] || GAME=$(sed -n 's/^exec "\(.*\)\/openmw_vr".*/\1/p' "$LAUNCHER")
+[ -x "$GAME/openmw_vr" ] || die "no openmw_vr in '$GAME' (give --game, or run setup.sh so the launcher names one)"
 if [ -z "$SAVE" ]; then
     SAVE=$(ls -t "$ROOT"/fixtures/*.omwsave "$HOME"/.local/share/openmw/saves/*/*.omwsave 2>/dev/null | head -n 1)
 fi
@@ -66,18 +75,29 @@ OUT=$ROOT/measurements/bench-$(date '+%F_%H%M%S')
 mkdir -p "$OUT"
 cp -p "$CFG" "$OUT/settings.cfg.yours"
 cp -p "$LAUNCHER" "$OUT/launcher.yours"
+STANDBY_WAS=
 restore() {
     pkill -TERM -x openmw_vr 2>/dev/null
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     cp -p "$OUT/launcher.yours" "$LAUNCHER"
+    [ -n "$STANDBY_WAS" ] && "$VRCMD" --set-settings-bool power.pauseCompositorOnStandby "$STANDBY_WAS" >/dev/null 2>&1
 }
 trap restore EXIT
 trap 'exit 130' INT TERM
 
+if [ "$UNATTENDED" = 1 ]; then
+    # vrcmd prints "<key>=true|false" and takes 1 or 0.
+    case $("$VRCMD" --settings-bool power.pauseCompositorOnStandby 2>/dev/null | tail -n 1) in
+        *=false) STANDBY_WAS=0 ;;
+        *) STANDBY_WAS=1 ;;
+    esac
+    "$VRCMD" --set-settings-bool power.pauseCompositorOnStandby 0 >/dev/null 2>&1
+fi
 runs=$(grep -c -v -E '^\s*(#|$)' "$MATRIX")
 say "bench: $runs runs of about $((WARMUP + MEASURE + 30)) s each, save $(basename "$SAVE"), output $OUT"
 {
     echo "bench of $(date '+%F %T'), matrix $MATRIX, save $SAVE, warm-up $WARMUP s, measured $MEASURE s"
+    echo "game $GAME; unattended: $UNATTENDED"
     (. /etc/os-release; echo "SteamOS $VERSION_ID build $BUILD_ID")
     cat "$GAME/BUILDINFO.txt" 2>/dev/null | head -n 3
     steamosctl get-performance-profile 2>/dev/null
@@ -112,6 +132,7 @@ while IFS='|' read -r -u 3 label overrides envs; do
         echo "# Temporary launcher written by bench.sh; the original is restored when the bench ends."
         echo 'export OPENMW_DISABLE_CRASH_CATCHER=1'
         echo "export OPENMW_OSG_STATS_FILE='$run/frames.osgstats' OPENMW_OSG_STATS_LIST=times"
+        [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
         for e in $envs; do echo "export $e"; done
         echo "exec '$GAME/openmw_vr' --load-savegame '$SAVE'"
     } >"$LAUNCHER"
@@ -127,7 +148,14 @@ while IFS='|' read -r -u 3 label overrides envs; do
         result="never reached the world"
     else
         if ! focused; then
-            say "  waiting for the headset (put it on and look straight ahead)..."
+            # Ten seconds after a game exits SteamVR shows its dashboard, and a game started after that
+            # stays behind it (visible, not focused) until the dashboard goes.
+            "$VRCMD" --hidedashboard >/dev/null 2>&1
+            wait_for 6 focused
+        fi
+        if ! focused; then
+            if [ "$UNATTENDED" = 1 ]; then say "  waiting for the session to get focus..."
+            else say "  waiting for the headset (put it on and look straight ahead)..."; fi
             wait_for "$FOCUS_WAIT" focused || result="headset not worn"
         fi
         if [ "$result" = ok ]; then

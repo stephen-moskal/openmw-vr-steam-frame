@@ -1,0 +1,38 @@
+A benchmarking aid, off unless the environment variable OPENMW_VR_LEVEL_HEAD is set.
+
+The game renders at full rate without anyone in the headset when SteamVR's power setting
+"pauseCompositorOnStandby" is off, which lets a series of measurements run unattended. But what a headset
+lying on a desk looks at (the floor, the ceiling) is nothing like what a player sees, and it changes every
+time the headset is put down. With the variable set, the head is taken as level and facing forward
+whichever way the headset points, so every run renders the same view. scripts/bench.sh --unattended sets it.
+
+diff --git a/components/xr/session.cpp b/components/xr/session.cpp
+index ce37b71..4f9284a 100644
+--- a/components/xr/session.cpp
++++ b/components/xr/session.cpp
+@@ -15,6 +15,7 @@
+ #include <components/xr/space.hpp>
+ 
+ #include <cassert>
++#include <cstdlib>
+ #include <sstream>
+ #include <utility>
+ 
+@@ -699,6 +700,17 @@ namespace XR
+             return pose;
+         }
+ 
++        // Benchmarking aid. With OPENMW_VR_LEVEL_HEAD set, the head is taken as level and facing forward
++        // whichever way the headset really points, so that a headset lying on a desk renders the same view
++        // on every run (scripts/bench.sh --unattended). Its position is still the tracked one.
++        static const bool levelHead = std::getenv("OPENMW_VR_LEVEL_HEAD") != nullptr;
++        if (levelHead)
++        {
++            const auto& viewSpace = mReferenceSpaces[static_cast<int>(VR::ReferenceSpace::View) - 1];
++            if (viewSpace && space == viewSpace->xrSpace())
++                location.pose.orientation = XrQuaternionf{ 0.f, 0.f, 0.f, 1.f };
++        }
++
+         pose.pose = fromXR(location.pose);
+         mPoseCache[std::make_pair(space, referenceSpace)] = pose;
+         return pose;

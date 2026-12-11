@@ -1,0 +1,19 @@
+# Second series for release 1.2.0: the settings of series 01 again, unattended, with controls interleaved.
+# "s-" runs have the lighting method 'shaders'; the others the default 'shaders compatibility'.
+# label | settings.cfg overrides | environment
+baseline-1          |                                                                                   |
+s-1                 | Shaders/lighting method=shaders                                                    |
+baseline-2          |                                                                                   |
+s-2                 | Shaders/lighting method=shaders                                                    |
+s-anisotropy-4      | Shaders/lighting method=shaders; General/anisotropy=4                              |
+s-viewdist-5000     | Shaders/lighting method=shaders; Camera/viewing distance=5000                      |
+s-postpass-off      | Shaders/lighting method=shaders; Post Processing/transparent postpass=false        |
+s-max-lights-4      | Shaders/lighting method=shaders; Shaders/max lights=4                              |
+s-3                 | Shaders/lighting method=shaders                                                    |
+s-eye-1440          | Shaders/lighting method=shaders; VR/left eye resolution x=1440; VR/left eye resolution y=1440; VR/right eye resolution x=1440; VR/right eye resolution y=1440 |
+s-glthread-off      | Shaders/lighting method=shaders                                                    | mesa_glthread=false
+s-mesa-no-error     | Shaders/lighting method=shaders                                                    | MESA_NO_ERROR=1
+viewdist-5000       | Camera/viewing distance=5000                                                       |
+postpass-off        | Post Processing/transparent postpass=false                                         |
+baseline-3          |                                                                                   |
+s-4                 | Shaders/lighting method=shaders                                                    |

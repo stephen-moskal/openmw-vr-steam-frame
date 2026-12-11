@@ -40,7 +40,8 @@ Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205):
   intro video; every input of the right-handed layout (opening a door with grip and A, B as back, jumping,
   attacking and swinging a weapon, both bumpers, the D-pad quick keys, the Menu and View buttons, the
   trigger clicking in menus); the Steam button menu pausing the game; a quicksave; quitting.
-- Not yet tried in the headset: the left-handed layout.
+- Not yet tried in the headset: the left-handed layout, and lifting the headset during a loading screen
+  (the game should still be paused when it comes back on).
 
 Release 1.0 was tested on SteamOS 0.4.2 and 0.4.3 with SteamVR 2.18.
 

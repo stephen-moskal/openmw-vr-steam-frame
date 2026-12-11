@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-11)
 
 Release 1.0 stopped installing when SteamOS 0.5 arrived, and it had no bindings of its own for the Frame's
 controllers. This release fixes both.
@@ -23,7 +23,8 @@ controllers. This release fixes both.
   copied the triggers and the right Menu button did nothing.
 - A default layout that follows OpenMW's gamepad defaults, for right- and left-handed play:
   A activate, B inventory and back, X weapon, Y spell, Menu the game menu, View the VR menu, bumpers the
-  quick-key radial and the journal, D-pad quick keys 1–4. The trigger also clicks in menus.
+  quick-key radial and the journal, D-pad quick keys 1–4. The trigger also clicks in menus. The
+  right-handed layout was played through on a headset; the left-handed one has not been yet.
   See [docs/CONTROLS.md](docs/CONTROLS.md).
 - The game menu, quick keys, quick save and quick load can be bound to controller buttons.
 - The stick dead zone is a setting (it was fixed at 20%).

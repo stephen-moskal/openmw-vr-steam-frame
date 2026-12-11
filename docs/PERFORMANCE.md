@@ -5,9 +5,11 @@ measurements so far, what they mean, and the plan for improving them.
 
 ## Measurements
 
-SteamVR logs a summary for each app session. After quitting, `journalctl --user | grep -A6 "Process openmw_vr"`
-shows how many frames the compositor *presented* (72 per second), how many of those were *reprojected*
-because the game didn't deliver a new frame in time, and the game's average CPU and GPU time per frame.
+SteamVR logs a summary for each app session, in `~/.local/share/Steam/logs/vrcompositor.txt` (and, on some
+sessions, in the journal). After quitting, [`scripts/measure.sh`](../scripts/measure.sh) files it with the
+conditions it ran under. It shows how many frames the compositor *presented* (72 per second), how many of
+those were *reprojected* because the game didn't deliver a new frame in time, and the game's average CPU
+and GPU time per frame.
 
 | Session (2026-10-01) | Clocks | Eye resolution | CPU per frame | GPU per frame | Reprojected | Game's own rate |
 |---|---|---|---|---|---|---|
@@ -15,6 +17,11 @@ because the game didn't deliver a new frame in time, and the game's average CPU 
 | 10.7 min of play, bigger UI, mirror off | SteamOS default | 1440×1440 | 16.1 ms | 28.4 ms | 55% | ~33 fps |
 | 2.6 min of play | **Performance mode** | **1728×1728** | 15.4 ms | **23.1 ms** | 44% | ~40 fps |
 | Main menu only, headset not worn | default | — | 6.7 ms | 29.1 ms | 51% | ~35 fps |
+| **2026-12-11**, release 1.1.0 on SteamOS 0.5.11: 2.7 min at Pelagiad, outdoors | Performance mode | 1728×1728 | 17.0 ms | 22.9 ms | 46% | ~39 fps |
+
+The December row is the first record on SteamOS 0.5 (Mesa 27.0-devel): the same picture as October's
+Performance-mode session, so neither the new OS nor release 1.1.0 changed the frame rate. SteamVR ran the
+game at 72 Hz although the headset's default is now 90 Hz.
 
 The budget at 72 Hz is **13.9 ms** of CPU and of GPU time per frame. "Game's own rate" is presents minus
 reprojected frames, divided by the session length.

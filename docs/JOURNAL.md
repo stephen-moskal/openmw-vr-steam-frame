@@ -161,8 +161,13 @@ since October. Times are the headset's.
   for a minute. Bind without copying: ran. Copy depth and stencil together: ran, with the owner walking
   around Pelagiad in it. The depth-only copy of a packed depth-stencil buffer is what Mesa 27's Zink
   cannot take. That is patch 09.
-- **13:38–13:46** Full build with nine patches: the save loaded three times, 80 seconds in the world each,
+- **13:32–13:43** Full build with nine patches: the save loaded three times, 80 seconds in the world each,
   no GL errors, and a clean quit from inside the game each time, once with the crash catcher on and once
   with reverse-Z off. Re-packaged and installed as the candidate.
-
-Not done yet: the play test in the headset, and with it the first frame-rate record on SteamOS 0.5.
+- **13:44–13:47** The owner's play test from the Steam library: the save loaded, 2 minutes 40 seconds in
+  and around Pelagiad on the Frame's native controller profile, a quicksave, a quit from inside the
+  headset that ended "peacefully". No errors in the log, no core dump. SteamVR's summary, the first record
+  on SteamOS 0.5: 1728×1728 at 72 Hz, CPU 17.0 ms and GPU 22.9 ms per frame, 46% of frames reprojected,
+  about 39 fps from the game. The same as October in Performance mode.
+- SteamVR's session summaries stopped reaching the journal after the session restart at 13:13; they are
+  always in `~/.local/share/Steam/logs/vrcompositor.txt`, which `measure.sh` now reads.

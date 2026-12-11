@@ -1,0 +1,160 @@
+#!/bin/bash
+# Run a series of OpenMW-VR configurations one after another while someone sits in the headset, and
+# record each: the way to compare settings and builds without playing the same scene by hand ten times.
+#
+# The game only renders at full rate while the headset is worn, so every run needs it on. Each run starts
+# the game through Steam (as the library does), loads the same save, waits for the world and for the
+# headset, lets the scene settle, measures, and asks the game to quit. Sit still and look straight ahead;
+# nothing has to be pressed. Run it on the headset, from SSH or Konsole.
+#
+# Usage: bench.sh [--save FILE] [--warmup SECONDS] [--measure SECONDS] MATRIX
+#   MATRIX is a text file with one run per line (# starts a comment):
+#       label | settings.cfg overrides | environment
+#       baseline              |                                         |
+#       lighting-shaders      | Shaders/lighting method=shaders          |
+#       no-threaded-gl        |                                         | mesa_glthread=false
+#     Overrides are 'Section/key=value', several separated by ';'. They are applied to a copy of your
+#     settings.cfg for that run only.
+#   --save FILE   the save every run loads (default: the newest in $ROOT/fixtures, else your newest save)
+#   --warmup S    seconds to let the scene settle before measuring (default 12)
+#   --measure S   seconds measured (default 35)
+# Output: $ROOT/measurements/bench-<date>_<time>/<nn>-<label>/ with the game log, the engine's per-frame
+#   statistics, SteamVR's session summary and the settings used; and a table (scripts/benchtool.py report).
+# Your settings.cfg and the launcher are put back when the bench ends, however it ends.
+# Environment overrides: ROOT (default ~/openmw-vr), LAUNCHER (default $ROOT/OpenMW-VR).
+set -uo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+TOOL=$SCRIPT_DIR/benchtool.py
+ROOT=${ROOT:-$HOME/openmw-vr}
+LAUNCHER=${LAUNCHER:-$ROOT/OpenMW-VR}
+CFG=$HOME/.config/openmw/settings.cfg
+LOG=$HOME/.config/openmw/openmw.log
+VRLOG=$HOME/.local/share/Steam/logs/vrcompositor.txt
+SAVE= WARMUP=12 MEASURE=35 MATRIX=
+FOCUS_WAIT=${BENCH_FOCUS_WAIT:-180}   # how long a run waits for the headset to be put on
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --save) SAVE=$2; shift ;;
+        --warmup) WARMUP=$2; shift ;;
+        --measure) MEASURE=$2; shift ;;
+        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
+        *) MATRIX=$1 ;;
+    esac
+    shift
+done
+say() { echo "$(date '+%T') $*"; }
+die() { echo "bench: $*" >&2; exit 1; }
+
+[ -n "$MATRIX" ] && [ -f "$MATRIX" ] || die "give a matrix file (see --help)"
+[ -x "$LAUNCHER" ] || die "no launcher at $LAUNCHER (run setup.sh first)"
+[ -f "$CFG" ] || die "no $CFG (start the game once first)"
+GAME=$(sed -n 's/^exec "\(.*\)\/openmw_vr".*/\1/p' "$LAUNCHER")
+[ -x "$GAME/openmw_vr" ] || die "could not read the game directory from $LAUNCHER"
+if [ -z "$SAVE" ]; then
+    SAVE=$(ls -t "$ROOT"/fixtures/*.omwsave "$HOME"/.local/share/openmw/saves/*/*.omwsave 2>/dev/null | head -n 1)
+fi
+[ -f "$SAVE" ] || die "no save to load (give one with --save)"
+pgrep -x openmw_vr >/dev/null && die "the game is running; quit it first"
+pgrep -x vrcompositor >/dev/null || die "SteamVR is not running"
+GAMEID=$(python3 "$TOOL" gameid "$(ls "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf | head -n 1)" "$LAUNCHER") \
+    || die "Steam has no shortcut for $LAUNCHER"
+
+OUT=$ROOT/measurements/bench-$(date '+%F_%H%M%S')
+mkdir -p "$OUT"
+cp -p "$CFG" "$OUT/settings.cfg.yours"
+cp -p "$LAUNCHER" "$OUT/launcher.yours"
+restore() {
+    pkill -TERM -x openmw_vr 2>/dev/null
+    cp -p "$OUT/settings.cfg.yours" "$CFG"
+    cp -p "$OUT/launcher.yours" "$LAUNCHER"
+}
+trap restore EXIT
+trap 'exit 130' INT TERM
+
+runs=$(grep -c -v -E '^\s*(#|$)' "$MATRIX")
+say "bench: $runs runs of about $((WARMUP + MEASURE + 30)) s each, save $(basename "$SAVE"), output $OUT"
+{
+    echo "bench of $(date '+%F %T'), matrix $MATRIX, save $SAVE, warm-up $WARMUP s, measured $MEASURE s"
+    (. /etc/os-release; echo "SteamOS $VERSION_ID build $BUILD_ID")
+    cat "$GAME/BUILDINFO.txt" 2>/dev/null | head -n 3
+    steamosctl get-performance-profile 2>/dev/null
+    echo "CPU max MHz per policy: $(for p in /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq; do echo $(($(cat "$p") / 1000)); done | tr '\n' ' ')"
+} >"$OUT/bench.txt" 2>&1
+
+last_state() { grep -a "SessionStateChanged" "$LOG" 2>/dev/null | tail -n 1 | sed 's/.*->XR_SESSION_STATE_//'; }
+wait_for() { # wait_for <seconds> <command...>: true as soon as the command is, false after the time or if the game died
+    local limit=$1 i; shift
+    for ((i = 0; i < limit; i++)); do
+        "$@" && return 0
+        pgrep -x openmw_vr >/dev/null || return 1
+        sleep 1
+    done
+    return 1
+}
+in_world() { grep -a -q -E 'Playing "music/(explore|battle)' "$LOG" 2>/dev/null; }
+focused() { [ "$(last_state)" = FOCUSED ]; }
+
+n=0
+while IFS='|' read -r -u 3 label overrides envs; do
+    label=$(echo "$label" | xargs); overrides=$(echo "${overrides:-}" | xargs); envs=$(echo "${envs:-}" | xargs)
+    case $label in ''|\#*) continue ;; esac
+    n=$((n + 1))
+    run=$OUT/$(printf '%02d' "$n")-$label
+    mkdir -p "$run"
+    cp -p "$OUT/settings.cfg.yours" "$CFG"
+    if [ -n "$overrides" ]; then python3 "$TOOL" settings "$CFG" "$overrides" || die "bad overrides for $label"; fi
+    cp -p "$CFG" "$run/settings.cfg"
+    {
+        echo '#!/bin/bash'
+        echo "# Temporary launcher written by bench.sh; the original is restored when the bench ends."
+        echo 'export OPENMW_DISABLE_CRASH_CATCHER=1'
+        echo "export OPENMW_OSG_STATS_FILE='$run/frames.osgstats' OPENMW_OSG_STATS_LIST=times"
+        for e in $envs; do echo "export $e"; done
+        echo "exec '$GAME/openmw_vr' --load-savegame '$SAVE'"
+    } >"$LAUNCHER"
+    : >"$LOG"   # so that nothing from the previous run is read as this one's
+
+    say "run $n/$runs: $label${overrides:+  [$overrides]}${envs:+  [$envs]}"
+    (DISPLAY=${DISPLAY:-:0} steam "steam://rungameid/$GAMEID" </dev/null >/dev/null 2>&1 &)
+    result=ok
+    for ((i = 0; i < 60; i++)); do pgrep -x openmw_vr >/dev/null && break; sleep 1; done
+    if ! pgrep -x openmw_vr >/dev/null; then
+        result="did not start"
+    elif ! wait_for 240 in_world; then
+        result="never reached the world"
+    else
+        if ! focused; then
+            say "  waiting for the headset (put it on and look straight ahead)..."
+            wait_for "$FOCUS_WAIT" focused || result="headset not worn"
+        fi
+        if [ "$result" = ok ]; then
+            changes=$(grep -a -c "SessionStateChanged" "$LOG")
+            wait_for $((WARMUP + MEASURE)) false   # false: just wait, but stop early if the game dies
+            pgrep -x openmw_vr >/dev/null || result="the game ended by itself"
+            [ "$(grep -a -c "SessionStateChanged" "$LOG")" = "$changes" ] || result="headset came off during the run"
+        fi
+    fi
+    pid=$(pgrep -x openmw_vr | head -n 1)
+    pkill -TERM -x openmw_vr 2>/dev/null
+    for ((i = 0; i < 30; i++)); do pgrep -x openmw_vr >/dev/null || break; sleep 1; done
+    pgrep -x openmw_vr >/dev/null && { pkill -KILL -x openmw_vr; result="$result; had to be killed"; }
+    sleep 2
+    cp -p "$LOG" "$run/openmw.log" 2>/dev/null
+    # SteamVR's summary for this process: from its "disconnected" line to "Total dropped frames".
+    awk -v pid="$pid" '$0 ~ "Process openmw_vr \\(" pid "\\) disconnected" {block=""; on=1}
+         on {block=block $0 "\n"}
+         on && /Total dropped frames/ {on=0}
+         END {printf "%s", block}' "$VRLOG" 2>/dev/null | sed 's/^.* - //' >"$run/steamvr.txt"
+    echo "$result" >"$run/result.txt"
+    say "  $result; $(grep -E '^Game Info' "$run/steamvr.txt" | sed 's/^Game Info\.*//' || true)"
+    sleep 6   # let Steam and SteamVR settle before the next launch
+done 3<"$MATRIX"
+
+restore
+trap - EXIT
+say "bench finished: $OUT"
+python3 "$TOOL" report "$OUT" --window "$MEASURE" | tee "$OUT/report.txt"
+grep -L -x ok "$OUT"/*/result.txt 2>/dev/null | while read -r f; do echo "note: $(basename "$(dirname "$f")"): $(cat "$f")"; done

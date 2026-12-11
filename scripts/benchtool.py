@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Helpers for scripts/bench.sh. Each subcommand does one small thing and can be used alone.
+
+  benchtool.py settings SETTINGS_CFG 'Section/key=value; Section/key=value'
+      Set values in an OpenMW settings.cfg (the section is created if it is missing).
+  benchtool.py gameid SHORTCUTS_VDF LAUNCHER
+      Print the Steam game id of the non-Steam shortcut that runs LAUNCHER (for steam://rungameid/<id>).
+  benchtool.py report BENCH_DIR [--window SECONDS]
+      Summarise the runs under BENCH_DIR (one directory per run, as bench.sh leaves them).
+"""
+import os
+import re
+import statistics
+import struct
+import sys
+
+
+# ---------------------------------------------------------------------------------------------- settings
+def apply_settings(path, overrides):
+    """overrides: 'Section/key=value; ...'. Existing keys are replaced, new ones added under their section."""
+    lines = open(path, encoding="utf-8").read().split("\n") if os.path.exists(path) else []
+    while lines and lines[-1] == "":
+        lines.pop()
+    for item in [o.strip() for o in overrides.split(";") if o.strip()]:
+        m = re.fullmatch(r"([^/]+)/([^=]+)=(.*)", item)
+        if not m:
+            sys.exit("bad settings override %r (want Section/key=value)" % item)
+        section, key, value = (s.strip() for s in m.groups())
+        header = "[%s]" % section
+        try:
+            start = lines.index(header)
+        except ValueError:
+            lines += ["", header, "%s = %s" % (key, value)]
+            continue
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+        for i in range(start + 1, end):
+            if re.match(r"\s*%s\s*=" % re.escape(key), lines[i]):
+                lines[i] = "%s = %s" % (key, value)
+                break
+        else:
+            lines.insert(start + 1, "%s = %s" % (key, value))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------------------------------------- game id
+def game_id(shortcuts_vdf, launcher):
+    """Steam stores non-Steam shortcuts in a binary VDF: each entry has '\\x02appid\\0' + 4 bytes and
+    '\\x01Exe\\0' + the quoted command. The id Steam launches by is (appid << 32) | 0x02000000."""
+    data = open(shortcuts_vdf, "rb").read()
+    needle = ('"%s"' % launcher).encode()
+    for m in re.finditer(rb"\x02appid\x00(....)", data, re.S | re.I):
+        nxt = re.search(rb"\x02appid\x00", data[m.end():], re.I)
+        entry = data[m.start(): m.end() + nxt.start()] if nxt else data[m.start():]
+        if needle in entry:
+            appid = struct.unpack("<I", m.group(1))[0]
+            return (appid << 32) | 0x02000000
+    sys.exit("no Steam shortcut runs %s (run setup.sh first)" % launcher)
+
+
+# ---------------------------------------------------------------------------------------------- report
+def parse_osg_stats(path):
+    """Returns a list of frames; each frame is {key: seconds}. Camera blocks are merged into their frame
+    (keys of a second camera get a ' #2' suffix)."""
+    frames, current, cameras = [], None, 0
+    for line in open(path, encoding="utf-8", errors="replace"):
+        if line.startswith("Stats Viewer FrameNumber"):
+            current, cameras = {}, 0
+            frames.append(current)
+        elif line.startswith("Stats Camera FrameNumber"):
+            cameras += 1
+        elif current is not None and "\t" in line:
+            key, _, value = line.strip().rpartition("\t")
+            try:
+                current[key.strip() + (" #%d" % cameras if cameras > 1 else "")] = float(value)
+            except ValueError:
+                pass
+    return frames
+
+
+def parse_steamvr_block(text):
+    """The compositor's per-session summary: presents, reprojected, average application CPU and GPU ms."""
+    out = {}
+    m = re.search(r"Total\.+\s+(\d+) presents\.\s+(\d+) dropped\.\s+(\d+) reprojected", text)
+    if m:
+        out["presents"], out["dropped"], out["reprojected"] = (int(g) for g in m.groups())
+    m = re.search(r"FPS Average Target (\d+)\s+ApplicationTime CPU: ([\d.]+)ms / GPU: ([\d.]+)ms", text)
+    if m:
+        out["target_hz"], out["cpu_ms"], out["gpu_ms"] = int(m.group(1)), float(m.group(2)), float(m.group(3))
+    return out
+
+
+ENGINE_KEYS = [  # label, stats key
+    ("frame", "Frame duration"),
+    ("update", "Update traversal time taken"),
+    ("cull", "Cull traversal time taken"),
+    ("draw", "Draw traversal time taken"),
+    ("gpu_engine", "GPU draw time taken"),
+    ("mech", "mechanics_time_taken"),
+    ("phys", "physics_time_taken"),
+    ("world", "world_time_taken"),
+    ("lua", "lua_time_taken"),
+    ("luasync", "luasyncupdate_time_taken"),
+    ("script", "script_time_taken"),
+    ("gui", "gui_time_taken"),
+    ("input", "input_time_taken"),
+]
+
+
+def summarise_run(run_dir, window):
+    row = {"label": os.path.basename(run_dir.rstrip("/"))}
+    block = os.path.join(run_dir, "steamvr.txt")
+    if os.path.exists(block):
+        row.update(parse_steamvr_block(open(block, encoding="utf-8", errors="replace").read()))
+    log = os.path.join(run_dir, "openmw.log")
+    if os.path.exists(log):
+        text = open(log, encoding="utf-8", errors="replace").read()
+        row["focused"] = "->XR_SESSION_STATE_FOCUSED" in text
+        m = re.search(r"Creating swapchain with dimensions Width=(\d+) Heigh=(\d+)", text)
+        if m:
+            row["eye"] = "%sx%s" % m.groups()
+    stats = os.path.join(run_dir, "frames.osgstats")
+    if os.path.exists(stats):
+        frames = [f for f in parse_osg_stats(stats) if "Reference time" in f and "Frame duration" in f]
+        if frames:
+            end = frames[-1]["Reference time"] - 2.0            # the last frames belong to the quit
+            chosen = [f for f in frames if end - window <= f["Reference time"] <= end]
+            row["frames"] = len(chosen)
+            for label, key in ENGINE_KEYS:
+                values = [f[key] * 1000.0 for f in chosen if key in f]
+                if values:
+                    row[label + "_ms"] = statistics.median(values)
+            durations = sorted(f["Frame duration"] * 1000.0 for f in chosen)
+            if durations:
+                row["frame_p95_ms"] = durations[min(len(durations) - 1, int(0.95 * len(durations)))]
+                row["fps"] = 1000.0 / statistics.median(durations)
+    return row
+
+
+def report(bench_dir, window):
+    runs = sorted(d for d in (os.path.join(bench_dir, n) for n in os.listdir(bench_dir)) if os.path.isdir(d))
+    rows = [summarise_run(d, window) for d in runs]
+    cols = [("label", "%s"), ("focused", "%s"), ("eye", "%s"), ("target_hz", "%d"), ("fps", "%.1f"),
+            ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("cpu_ms", "%.1f"), ("gpu_ms", "%.1f"),
+            ("reproj%", "%.0f"), ("update_ms", "%.1f"), ("cull_ms", "%.1f"), ("draw_ms", "%.1f"),
+            ("gpu_engine_ms", "%.1f"), ("mech_ms", "%.2f"), ("phys_ms", "%.2f"), ("world_ms", "%.2f"),
+            ("lua_ms", "%.2f"), ("gui_ms", "%.2f"), ("frames", "%d")]
+    for r in rows:
+        if r.get("presents"):
+            r["reproj%"] = 100.0 * r["reprojected"] / r["presents"]
+    table = [[c for c, _ in cols]]
+    for r in rows:
+        line = []
+        for c, fmt in cols:
+            v = r.get(c)
+            line.append("-" if v is None else (fmt % v if not isinstance(v, bool) else ("yes" if v else "NO")))
+        table.append(line)
+    widths = [max(len(row[i]) for row in table) for i in range(len(cols))]
+    for row in table:
+        print("  ".join(cell.ljust(w) if i == 0 else cell.rjust(w) for i, (cell, w) in enumerate(zip(row, widths))))
+    print()
+    print("fps, frame, update, cull, draw, gpu_engine and the rest: medians over the last %d s of each run," % window)
+    print("from the engine's own statistics. cpu_ms, gpu_ms, reproj%: SteamVR's averages over the whole")
+    print("session, loading included. focused=NO means the headset was not worn: disregard that run.")
+    return rows
+
+
+def main(argv):
+    if len(argv) >= 4 and argv[1] == "settings":
+        apply_settings(argv[2], argv[3])
+    elif len(argv) == 4 and argv[1] == "gameid":
+        print(game_id(argv[2], argv[3]))
+    elif len(argv) >= 3 and argv[1] == "report":
+        window = int(argv[argv.index("--window") + 1]) if "--window" in argv else 40
+        report(argv[2], window)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

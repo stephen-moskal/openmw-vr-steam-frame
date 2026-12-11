@@ -28,6 +28,11 @@ for s in "$REPO_DIR"/scripts/*.sh; do
     if bash -n "$s" 2>/dev/null; then ok "syntax $(basename "$s")"; else bad "syntax $(basename "$s")"; fi
 done
 
+for s in "$REPO_DIR"/scripts/*.py; do
+    [ -e "$s" ] || continue
+    if python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$s" 2>/dev/null; then ok "syntax $(basename "$s")"; else bad "syntax $(basename "$s")"; fi
+done
+
 for t in "$REPO_DIR"/tests/*.test.sh; do
     [ -e "$t" ] || continue
     if bash "$t" >"${TMPDIR:-/tmp}/check-test.$$" 2>&1; then

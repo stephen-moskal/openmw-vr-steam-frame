@@ -1,8 +1,32 @@
-# Bench route
+# Benchmarking
 
-Frame-rate numbers only compare when the sessions do the same thing. This is the route to play before
-running [`scripts/measure.sh`](../scripts/measure.sh). It takes about six minutes and covers a town, open
-country, a large city and an interior.
+Frame-rate numbers only compare when the sessions do the same thing, and the game only renders at full
+rate while the headset is worn. There are two ways to get comparable numbers.
+
+## A series in one sitting: `scripts/bench.sh`
+
+For comparing settings or builds. You sit in the headset, look straight ahead and press nothing; the script
+starts the game through Steam, loads the same save, waits for the world and for the headset, lets the scene
+settle, measures, quits the game and moves on to the next configuration.
+
+```sh
+# on the headset (SSH or Konsole); put the headset on when it says so
+~/openmw-vr-steam-frame/scripts/bench.sh --save <a save> ~/openmw-vr-steam-frame/config/bench/01-settings.matrix
+```
+
+A matrix file has one run per line: `label | settings.cfg overrides | environment`
+([example](../config/bench/01-settings.matrix)). Each run takes a little over a minute. The table at the end
+comes from two sources: the engine's own per-frame statistics over the measured window (frame time, and
+where it goes: update, cull, draw, GPU), and SteamVR's summary of the whole session (its CPU and GPU time
+per frame and the share of frames it reprojected). Always include the baseline twice: the difference
+between the two is the noise, and a change smaller than that is not a result. Your `settings.cfg` and the
+launcher are put back when the series ends.
+
+## A played route: `scripts/measure.sh`
+
+For a record of real play. This is the route to play before running
+[`scripts/measure.sh`](../scripts/measure.sh). It takes about six minutes and covers a town, open country, a
+large city and an interior.
 
 Use the same save each time: a new character saved on the Seyda Neen dock, straight after the Census and
 Excise office. The weather is not fixed by the save, and rain or fog changes the numbers; note it in the

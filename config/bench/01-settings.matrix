@@ -1,0 +1,10 @@
+# First series for release 1.2.0: no code changes, only settings, against the same save.
+# label | settings.cfg overrides | environment
+baseline           |                                              |
+baseline-again     |                                              |
+lighting-shaders   | Shaders/lighting method=shaders               |
+anisotropy-4       | General/anisotropy=4                          |
+viewdist-5000      | Camera/viewing distance=5000                  |
+postpass-off       | Post Processing/transparent postpass=false    |
+max-lights-4       | Shaders/max lights=4                          |
+eye-1440           | VR/left eye resolution x=1440; VR/left eye resolution y=1440; VR/right eye resolution x=1440; VR/right eye resolution y=1440 |

@@ -77,7 +77,7 @@ check "  fps is that of the window, not of the warm-up or the quit (40.0)" test 
 check "  frame time 25.0 ms" test "$(col frame_ms)" = 25.0
 check "  every frame took longer than one and a half refreshes of the 72 Hz display (late 100%)" test "$(col 'late%')" = 100
 check "  SteamVR's averages are carried over" test "$(col cpu_ms)" = 17.0 -a "$(col gpu_ms)" = 22.9
-check "  reprojected share 46%" test "$(col 'reproj%')" = 46
+check "  reprojected share of the session 46%" test "$(col 'reproj_session%')" = 46
 check "  the engine's GPU timer is its own column (18.0)" test "$(col gpu_engine_ms)" = 18.0
 check "  cull and draw from the camera block" test "$(col cull_ms)" = 3.0 -a "$(col draw_ms)" = 10.0
 check "  resolution and focus" test "$(col eye)" = 1728x1728 -a "$(col focused)" = yes
@@ -102,6 +102,16 @@ check "  fails for a process that is not there" bash -c '! python3 "$1" snapshot
 printf 'time 1000.000 ticks_per_second 100 pid 500\n500 90 10 openmw_vr\n501 40 10 openmw_vr:gl0\n502 0 0 openmw_vr\n503 10 0 openmw_vr:zfq0\n505 800 100 gone\n' >"$T/bench/01-baseline/threads.start"
 printf 'time 1004.000 ticks_per_second 100 pid 500\n500 250 10 openmw_vr\n501 280 90 openmw_vr:gl0\n502 80 0 openmw_vr\n503 20 6 openmw_vr:zfq0\n504 10 6 late one\n' >"$T/bench/01-baseline/threads.end"
 python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
+printf 'time 100.000 pid 1 presents 1000 dropped 0 reprojected 100 submits 900\nframes 128 scene_gpu_ms 9.50 total_gpu_ms 11.00 compositor_gpu_ms 1.50 interval_ms 13.90 shown_per_frame 1.250\n' >"$T/bench/01-baseline/vrstats.start"
+printf 'time 130.000 pid 1 presents 3000 dropped 20 reprojected 600 submits 2400\nframes 128 scene_gpu_ms 12.30 total_gpu_ms 13.80 compositor_gpu_ms 1.50 interval_ms 13.90 shown_per_frame 1.300\n' >"$T/bench/01-baseline/vrstats.end"
+python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
+check "report: SteamVR reprojected a quarter of the refreshes of the measured part (25%)" test "$(col 'reproj%')" = 25
+check "  the whole session's share stays in its own column (46%)" test "$(col 'reproj_session%')" = 46
+check "  the GPU time of the scene comes from the snapshot at the end (12.3 ms)" test "$(col gpu_scene_ms)" = 12.3
+check "  a run without SteamVR snapshots shows a dash for the measured part" test "$(nearly 'reproj%')" = - -a "$(nearly 'reproj_session%')" = 10
+printf 'time 130.000 pid 2 presents 3000 dropped 20 reprojected 600 submits 2400\n' >"$T/bench/01-baseline/vrstats.end"
+python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
+check "  snapshots of two different processes are not subtracted" test "$(col 'reproj%')" = -
 check "report: main thread CPU per frame (10.0 ms)" test "$(col thr_main)" = 10.0
 check "  the busiest other threads, in order (20.0, 5.0, 1.0)" test "$(col thr_1)" = 20.0 -a "$(col thr_2)" = 5.0 -a "$(col thr_3)" = 1.0
 check "  all threads together (37.0)" test "$(col thr_all)" = 37.0

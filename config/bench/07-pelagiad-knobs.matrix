@@ -1,0 +1,14 @@
+# Series 07: what lowers the reprojection in the GPU-heavy scene (Pelagiad: trees), trace markers off.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+# Judge by reproj% (SteamVR's count over the measured part) and gpu_scene_ms.
+base-72-1      |                                              | | preferredRefreshRate=72; resolutionOverride=1728
+res1568-72     |                                              | | preferredRefreshRate=72; resolutionOverride=1568
+res1440-72     |                                              | | preferredRefreshRate=72; resolutionOverride=1440
+postpass-72    | Post Processing/transparent postpass=false   | | preferredRefreshRate=72; resolutionOverride=1728
+shaders-72     | Shaders/lighting method=shaders              | | preferredRefreshRate=72; resolutionOverride=1728
+viewdist-72    | Camera/viewing distance=5000                 | | preferredRefreshRate=72; resolutionOverride=1728
+base-72-2      |                                              | | preferredRefreshRate=72; resolutionOverride=1728
+base-90-1      |                                              | | preferredRefreshRate=90; resolutionOverride=1728
+res1440-90     |                                              | | preferredRefreshRate=90; resolutionOverride=1440
+base-80        |                                              | | preferredRefreshRate=80; resolutionOverride=1728
+base-90-2      |                                              | | preferredRefreshRate=90; resolutionOverride=1728

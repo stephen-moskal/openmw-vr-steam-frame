@@ -1,0 +1,9 @@
+# Series 09: the same question as series 08 at SteamOS's Balanced performance profile (set the profile
+# before running; the matrix does not). "transparent postpass" off, trace markers off.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+pelagiad-72    | |                                     | preferredRefreshRate=72
+vivec-72       | | console=places/vivec.console        | preferredRefreshRate=72
+pelagiad-90    | |                                     | preferredRefreshRate=90
+vivec-90       | | console=places/vivec.console        | preferredRefreshRate=90
+seyda-72       | | console=places/seyda-neen.console   | preferredRefreshRate=72
+pelagiad-72-2  | |                                     | preferredRefreshRate=72

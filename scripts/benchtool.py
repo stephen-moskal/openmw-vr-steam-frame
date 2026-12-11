@@ -176,8 +176,23 @@ ENGINE_KEYS = [  # label, stats key
 ]
 
 
+def parse_vrstats(path):
+    """What tools/vrstats printed: 'name value' pairs on two lines, as one dictionary of numbers."""
+    words = open(path, encoding="utf-8", errors="replace").read().split()
+    return {name: float(value) for name, value in zip(words[0::2], words[1::2])}
+
+
 def summarise_run(run_dir, window):
     row = {"label": os.path.basename(run_dir.rstrip("/"))}
+    try:    # SteamVR's counters before and after the measured part
+        before = parse_vrstats(os.path.join(run_dir, "vrstats.start"))
+        after = parse_vrstats(os.path.join(run_dir, "vrstats.end"))
+        if before["pid"] == after["pid"] and after["presents"] > before["presents"]:
+            row["reproj%"] = 100.0 * (after["reprojected"] - before["reprojected"]) / (after["presents"] - before["presents"])
+            if "scene_gpu_ms" in after:
+                row["gpu_scene_ms"] = after["scene_gpu_ms"]
+    except (OSError, ValueError, KeyError):
+        pass
     block = os.path.join(run_dir, "steamvr.txt")
     if os.path.exists(block):
         row.update(parse_steamvr_block(open(block, encoding="utf-8", errors="replace").read()))
@@ -222,14 +237,15 @@ def report(bench_dir, window):
     runs = sorted(d for d in (os.path.join(bench_dir, n) for n in os.listdir(bench_dir)) if os.path.isdir(d))
     rows = [summarise_run(d, window) for d in runs]
     cols = [("label", "%s"), ("focused", "%s"), ("eye", "%s"), ("target_hz", "%d"), ("fps", "%.1f"),
-            ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("late%", "%.0f"), ("cpu_ms", "%.1f"), ("gpu_ms", "%.1f"),
-            ("reproj%", "%.0f"), ("thr_main", "%.1f"), ("thr_1", "%.1f"), ("thr_2", "%.1f"), ("thr_3", "%.1f"),
+            ("reproj%", "%.0f"), ("gpu_scene_ms", "%.1f"), ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("late%", "%.0f"),
+            ("cpu_ms", "%.1f"), ("gpu_ms", "%.1f"),
+            ("reproj_session%", "%.0f"), ("thr_main", "%.1f"), ("thr_1", "%.1f"), ("thr_2", "%.1f"), ("thr_3", "%.1f"),
             ("thr_all", "%.1f"), ("busiest%", "%.0f"), ("update_ms", "%.1f"), ("cull_ms", "%.1f"),
             ("draw_ms", "%.1f"), ("gpu_engine_ms", "%.1f"), ("mech_ms", "%.2f"), ("phys_ms", "%.2f"), ("world_ms", "%.2f"),
             ("lua_ms", "%.2f"), ("gui_ms", "%.2f"), ("frames", "%d")]
     for r in rows:
         if r.get("presents"):
-            r["reproj%"] = 100.0 * r["reprojected"] / r["presents"]
+            r["reproj_session%"] = 100.0 * r["reprojected"] / r["presents"]
     table = [[c for c, _ in cols]]
     for r in rows:
         line = []
@@ -241,10 +257,12 @@ def report(bench_dir, window):
     for row in table:
         print("  ".join(cell.ljust(w) if i == 0 else cell.rjust(w) for i, (cell, w) in enumerate(zip(row, widths))))
     print()
-    print("From the engine's own statistics over the last %d s of each run: fps (frames per second), late%% (the" % window)
-    print("share of frames that took more than one and a half refreshes of the display), and medians for frame,")
-    print("update, cull, draw, gpu_engine and the rest. cpu_ms, gpu_ms, reproj%: SteamVR's averages over the")
-    print("whole session, loading included. focused=NO means the headset was not worn: disregard that run.")
+    print("reproj%: the share of display refreshes SteamVR filled with a reprojected frame during the measured")
+    print("part; gpu_scene_ms: the GPU time of the game's frames as SteamVR timed them at the end of it (both from")
+    print("tools/vrstats). From the engine's own statistics over the last %d s of each run: fps (frames per second)," % window)
+    print("late% (the share of frames that took more than one and a half refreshes), and medians for frame, update,")
+    print("cull, draw, gpu_engine and the rest. cpu_ms, gpu_ms, reproj_session%: SteamVR's averages over the whole")
+    print("session, loading included. focused=NO means the headset was not worn: disregard that run.")
     print("thr_*: CPU milliseconds per frame over the measured part: the main thread, the three busiest other")
     print("threads, and all threads together; busiest%: how much of one core the busiest thread used. Waiting")
     print("is not counted, so these compare configurations even when SteamVR holds them all at one frame rate")

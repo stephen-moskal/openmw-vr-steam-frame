@@ -1,0 +1,2 @@
+coc "Balmora"
+player->setangle z 180

@@ -1,0 +1,15 @@
+# Series 08: with "transparent postpass" off (from the settings.cfg next to the game), which display rate
+# do different places hold? Trace markers off, resolution left to SteamVR. Judge by reproj%.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+pelagiad-72    | |                                     | preferredRefreshRate=72
+vivec-72       | | console=places/vivec.console        | preferredRefreshRate=72
+balmora270-72  | | console=places/balmora-270.console  | preferredRefreshRate=72
+seyda-72       | | console=places/seyda-neen.console   | preferredRefreshRate=72
+pelagiad-80    | |                                     | preferredRefreshRate=80
+vivec-80       | | console=places/vivec.console        | preferredRefreshRate=80
+pelagiad-90    | |                                     | preferredRefreshRate=90
+vivec-90       | | console=places/vivec.console        | preferredRefreshRate=90
+balmora270-90  | | console=places/balmora-270.console  | preferredRefreshRate=90
+seyda-90       | | console=places/seyda-neen.console   | preferredRefreshRate=90
+pelagiad-72-2  | |                                     | preferredRefreshRate=72
+pelagiad-90-2  | |                                     | preferredRefreshRate=90

@@ -1,12 +1,16 @@
-Two sources of log noise, both harmless and both gone:
+Three sources of log noise, all harmless and all gone:
 
 - Render-to-texture nodes asked for mipmaps on their depth-stencil attachment whenever they wanted them
   on the colour attachment. Mesa rejects that (glGenerateMipmap on GL_DEPTH32F_STENCIL8) about 60 times
   a second for the VR menu layers. Depth-stencil attachments no longer ask.
 - The GUI render manager looked up gui_vertex.glsl and gui_fragment.glsl, which don't exist, and used
   neither; the GUI program comes from getProgram("gui").
+- The profile database named the HTC Vive Cosmos profile /interaction_profiles/htc/cosmos_controller.
+  Its name is .../htc/vive_cosmos_controller (as the default bindings already have it), so every start
+  logged XR_ERROR_PATH_UNSUPPORTED and the Cosmos never got its bindings.
 
-From astromaddie's fork (github.com/astromaddie/openmw-vr-steam-frame, patches 04 and 17, commit c5fa9a4).
+The first two are from astromaddie's fork (github.com/astromaddie/openmw-vr-steam-frame, patches 04 and
+17, commit c5fa9a4).
 
 diff --git a/components/myguiplatform/myguirendermanager.cpp b/components/myguiplatform/myguirendermanager.cpp
 index 9049a67..56331b0 100644
@@ -39,3 +43,16 @@ index 8772c8d..1a53172 100644
          }
  
          return mViewDependentDataMap[cv].get();
+diff --git a/files/openxrinteractionprofiles.xml b/files/openxrinteractionprofiles.xml
+index 8e7e34d..a2576fb 100644
+--- a/files/openxrinteractionprofiles.xml
++++ b/files/openxrinteractionprofiles.xml
+@@ -154,7 +154,7 @@
+ 	</Entry>
+ 	<Entry>
+ 		<InteractionProfiles>
+-			<InteractionProfile path="/interaction_profiles/htc/cosmos_controller" requiredExtension="XR_HTC_vive_cosmos_controller_interaction" />
++			<InteractionProfile path="/interaction_profiles/htc/vive_cosmos_controller" requiredExtension="XR_HTC_vive_cosmos_controller_interaction" />
+ 		</InteractionProfiles>
+ 		<InteractionsMap>
+ 			<Controller path="/user/hand/*">

@@ -37,9 +37,14 @@ section() { echo; echo "== $*"; }
     fi
 
     section "SteamVR session summary (newest openmw_vr session in the journal)"
-    # The summary is a short block that starts at "Process openmw_vr"; keep the last one.
-    journalctl --user -b --no-pager 2>/dev/null | grep -A8 "Process openmw_vr" \
-        | awk '/Process openmw_vr/ {block=""} {block=block $0 "\n"} END {printf "%s", block}'
+    # The compositor's block runs from "Process openmw_vr (pid) disconnected" to "Total dropped frames";
+    # the "Game Info" line near its end has the average CPU and GPU time per frame. Keep the last block.
+    journalctl --user -b --no-pager 2>/dev/null \
+        | awk '/Process openmw_vr .* disconnected/ {block=""; on=1}
+               on {block=block $0 "\n"}
+               on && /Total dropped frames/ {on=0}
+               END {printf "%s", block}' \
+        | sed 's/^.*vrcompositor\[[0-9]*\]: - //'
 
     section "Display mode chosen by the compositor (newest)"
     journalctl --user -b --no-pager 2>/dev/null \
@@ -82,4 +87,4 @@ section() { echo; echo "== $*"; }
 } >"$OUT" 2>&1
 
 echo "wrote $OUT"
-sed -n '/^== SteamVR session summary/,/^== Display mode/p' "$OUT" | sed '$d'
+grep -E "^(Total\.|Game Info)" "$OUT"

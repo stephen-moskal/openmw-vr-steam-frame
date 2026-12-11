@@ -9,10 +9,10 @@ does, and every problem we hit with its cause and fix. Facts are from our headse
 |---|---|
 | SoC | Qualcomm Snapdragon 8 Gen 3 (SM8650): 8 cores (1 Cortex-X4, 5 Cortex-A720, 2 Cortex-A520), Adreno 750 GPU |
 | Memory | 16 GB (15 GiB usable) plus 7.6 GiB zram swap |
-| OS | SteamOS, `VARIANT_ID=vr`; tested 0.4.2 (build 20260928.6175029) and 0.4.3 (build 20260930.6234839); Linux 6.18; glibc 2.39 |
+| OS | SteamOS, `VARIANT_ID=vr`. October 2026: 0.4.2 (build 20260928.6175029) and 0.4.3 (build 20260930.6234839), Linux 6.18, glibc 2.39. December 2026: 0.5.11 (build 20261201.6121205), Linux 7.2 |
 | Storage | Read-only btrfs root (10 GB, replaced by updates); `/home` is its own ext4 partition (~929 GB), which survives updates |
 | User | `steamos` (Steam library under `~/.local/share/Steam`) |
-| Preinstalled tools | GCC 15.1.1, CMake 3.29.2, Ninja 1.12.0, Git, Python 3, podman, flatpak, `steamos-add-to-steam`, `steamosctl` |
+| Preinstalled tools | GCC, CMake, Ninja, Git, Python 3, autotools, rsync, podman, flatpak, `steamos-add-to-steam`, `steamosctl`. Versions move with SteamOS: GCC 15.1.1, CMake 3.29.2 and Ninja 1.12.0 on 0.4; GCC 15.2.1, CMake 4.2.3 and Ninja 1.13.2 on 0.5.11 |
 | Session | `gamescope` runs with `--backend openvr`: Steam's UI and flat games appear as SteamVR overlays. Steam launches games on Xwayland display `:0`; Desktop Mode adds a nested Plasma session on `:2`. |
 
 ## The VR stack
@@ -33,13 +33,66 @@ The runtime offers, among others: `XR_KHR_opengl_enable`, `XR_KHR_opengl_es_enab
 `XR_VALVE_frame_controller_interaction`, `XR_EXT_eye_gaze_interaction`, `XR_EXT_hand_tracking`,
 `XR_FB_display_refresh_rate`, `XR_FB_foveation`, `XR_META_performance_metrics`. Its system name is
 "SteamVR/OpenXR : cv". It recommends 1728×1728 per eye (maximum 8192) and offers five OpenGL swapchain
-formats and the VIEW, LOCAL and STAGE reference spaces. OpenMW-VR sessions ran at 72 Hz.
+formats and the VIEW, LOCAL and STAGE reference spaces. OpenMW-VR sessions ran at 72 Hz in October.
+
+Seen on SteamOS 0.5.11 (December 2026): the compositor lists display modes at 72, 80, 90, 96, 108, 120 and
+144 Hz (`journalctl --user | grep "Trying to match desired rate" -A8`), the headset's default is 90 Hz,
+and the driver reports the area the lenses hide as 15.64% of each eye. The runtime also names
+`XR_FB_space_warp`, `XR_EXT_frame_synthesis`, `XR_KHR_composition_layer_cylinder`, `XR_EXT_dpad_binding`
+and `XR_KHR_generic_controller`. None of these is used by OpenMW-VR yet; see [PERFORMANCE.md](PERFORMANCE.md).
 
 SteamVR identifies an app by an *app key*. Launched from the Steam library, OpenMW-VR is
 `steam.app.<shortcut id>` (ours: `steam.app.3741769447`). Launched from a shell it's
 `system.generated.openxr.openmw_vr.openmw_vr`. Per-app SteamVR settings live under that key in
 `~/.config/openvr/config/steamvr.vrsettings`; an entry there looks like
 `"steam.app.<id>": {"preferredRefreshRate": 120, "resolutionOverride": 2064}`.
+
+## Controllers
+
+The Frame's controllers are a gamepad split in two. SteamVR's own description of them is
+`/opt/steamvr/drivers/frame_controller/resources/input/frame_controller_profile.json`:
+
+| Hand | Inputs |
+|---|---|
+| Both | thumbstick (with click), trigger, grip, bumper, system button, haptics |
+| Left | D-pad (four buttons), View |
+| Right | A, B, X, Y, Menu |
+
+OpenXR presents them natively as `/interaction_profiles/valve/frame_controller_valve` when the app
+enables `XR_VALVE_frame_controller_interaction`. An app that doesn't suggest bindings for that profile
+gets an emulated controller instead; for OpenMW-VR as upstream ships it, that is Oculus Touch. The
+emulation is defined in `frame_controller_remapping.json` in the same directory, and it merges buttons:
+
+| What the app sees (Touch) | Frame buttons that produce it |
+|---|---|
+| Right A | A |
+| Right B | B, X and Y |
+| Left X | D-pad down |
+| Left Y | D-pad left, right and up |
+| Left Menu | View |
+| Either trigger | that hand's trigger and its bumper |
+| (nothing) | right Menu |
+
+That is why release 1.0 had seven of the Frame's buttons duplicated or dead. Since 1.1.0 the profile
+database (`files/openxrinteractionprofiles.xml`) and the default bindings
+(`files/data/scripts/omw/vr/inputs/defaultBindings*Handed.lua`) have the Frame profile
+([patch 05](../patches/05-frame-controller-profile.patch), [CONTROLS.md](CONTROLS.md)).
+
+How OpenMW-VR's bindings work, for anyone changing them:
+
+- The XML lists, per profile, which inputs exist. The engine creates one OpenXR action per input and
+  suggests it for that profile. One path the runtime doesn't know fails the whole profile.
+- The Lua tables map game actions to those inputs per profile and per hand; a binding holds one input
+  per controller. Buttons fire on release, so that a long press can mean something else.
+- Three action sets decide what is live: *Gameplay*, *Interaction* (the pointer is out) and *Menu*. The
+  trigger attacks only in Gameplay, which is what lets it click in the other two.
+- Bindings are saved per player (`player_storage.bin`), seeded from the defaults the first time. Patch 05
+  adds the defaults of a profile that a saved binding has no entry for, so a new controller doesn't come
+  up unbound.
+- The game menu, quick keys and quick save/load are engine actions with no script handler. Patch 05
+  exposes them to the binding scripts through `vr._executeAction`.
+- The profile, both hands' poses, the trigger, grip, stick, A/B/X/Y, D-pad, View and Menu paths were
+  validated on a headset by astromaddie's fork; the bumper paths (`/input/bumper/click`) are added here.
 
 ## Graphics
 
@@ -133,6 +186,10 @@ three patches.
 | Game won't close from the headset; `openmw_vr` ignores SIGTERM | A crash during shutdown (`xrDestroySpace` on an invalid handle, then glibc's "corrupted size vs. prev_size") after which OpenMW's crash catcher hangs | `OPENMW_DISABLE_CRASH_CATCHER=1` in the launcher; `pkill -KILL -x openmw_vr` if one is stuck |
 | UI text small and soft | Each VR panel samples the 1280×720 GUI from a 1024×1024 render texture, and auto-sized panels use 1024 px per meter | Font size 18 and [patch 03](../patches/03-larger-vr-ui.patch); see [PERFORMANCE.md](PERFORMANCE.md) for why the render texture wasn't enlarged |
 | Soft image, 33–40 fps | GPU and CPU time per frame are over the 13.9 ms budget at 72 Hz | [PERFORMANCE.md](PERFORMANCE.md) |
+| Release 1.0 refuses to install on SteamOS 0.5: `setup.sh` lists 8 missing libraries | SteamOS 0.5 replaced FFmpeg 7 with 8 and ICU 74 with 78; the binary was linked against the old names | Since 1.1.0 the build makes its own FFmpeg and links ICU statically ([BUILDING.md](BUILDING.md#why-ffmpeg-and-icu-are-not-steamoss)) |
+| Configure fails on SteamOS 0.5: "Compatibility with CMake < 3.5 has been removed" | CMake 4 refuses the minimum versions the bundled OpenSceneGraph, Bullet and OpenXR SDK declare | `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` in `build.sh` |
+| Build stops at once: "libicui18n.a, needed by 'openmw', missing and no known rule to make it" | OpenMW's bundled-ICU step doesn't declare its outputs, which Ninja requires | [Patch 04](../patches/04-bundled-icu-with-ninja.patch) |
+| B, X and Y do the same thing; so do three D-pad directions; the right Menu button does nothing | No Frame bindings in OpenMW-VR, so SteamVR emulated Oculus Touch | [Patch 05](../patches/05-frame-controller-profile.patch); see [Controllers](#controllers) |
 | Headset rebooted during a build | Kernel bug on SteamOS 0.4.3 (`6.18.0-ge66bc2ca6f8c`): NULL-pointer dereference in `kswapd0` under memory pressure (build with 6 jobs, SteamVR, and a Steam game install at once) | Build with 4 jobs and downloads paused ([BUILDING.md](BUILDING.md#memory-pressure-can-crash-the-headset)); `journalctl -b -1` shows the oops |
 
 ### Upside-down menus and a misleading fix
@@ -149,9 +206,9 @@ correct. So the GUI pipeline was at fault, not SteamVR. The release tag fixes it
 
 | Message | Meaning |
 |---|---|
-| `Mesa: error: GL_INVALID_OPERATION in glGenerateMipmap(invalid internal format GL_DEPTH32F_STENCIL8)` (with `MESA_DEBUG=1`), or OSG's `detected OpenGL error 'invalid operation' at after RenderBin::draw(..)`, about 60 per second | A mipmap generation request on a depth/stencil texture each frame; Mesa rejects it, other drivers may silently accept it. Nothing is drawn wrong. |
-| `Failed to open shader .../gui_vertex.glsl` / `gui_fragment.glsl` | Unused leftovers in an OpenMW-VR change to the MyGUI render manager; the GUI uses `gui.vert` / `gui.frag` |
-| `xrSuggestInteractionProfileBindings ... XR_ERROR_PATH_UNSUPPORTED`; SteamVR log: `Invalid Interaction Profile suggested: /interaction_profiles/htc/cosmos_controller` | SteamVR on the Frame rejects OpenMW-VR's HTC Cosmos controller bindings; the other profiles are accepted |
+| `Mesa: error: GL_INVALID_OPERATION in glGenerateMipmap(invalid internal format GL_DEPTH32F_STENCIL8)` (with `MESA_DEBUG=1`), or OSG's `detected OpenGL error 'invalid operation' at after RenderBin::draw(..)`, about 60 per second | Release 1.0 only. A mipmap generation request on a depth/stencil texture each frame; Mesa rejects it. Nothing is drawn wrong. Removed by [patch 08](../patches/08-render-cleanups.patch). |
+| `Failed to open shader .../gui_vertex.glsl` / `gui_fragment.glsl` | Release 1.0 only. Unused leftovers in an OpenMW-VR change to the MyGUI render manager; the GUI uses `gui.vert` / `gui.frag`. Removed by patch 08. |
+| `xrSuggestInteractionProfileBindings ... XR_ERROR_PATH_UNSUPPORTED`; SteamVR log: `Invalid Interaction Profile suggested: /interaction_profiles/htc/cosmos_controller` | Release 1.0 only. Upstream's profile database misnames the HTC Vive Cosmos profile (it is `htc/vive_cosmos_controller`), so SteamVR rejects it. Corrected by patch 08. |
 | `Layer HUD_3D unable to track space: -3`, `Layer Tooltip ...` | A few warnings while the VR spaces initialise |
 | `Failed to create message #{OMWEngine:...} (%s) ... U_PATTERN_SYNTAX_ERROR` | Localisation formatting of a few settings labels |
 | `Disabling Multiview (OSG does not support multiview)` | The OpenSceneGraph 3.6.5 fork lacks `OSG_HAS_MULTIVIEW`; see [PERFORMANCE.md](PERFORMANCE.md) |

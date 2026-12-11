@@ -28,20 +28,25 @@ the baseline twice or more, spread through the series: the difference between it
 change smaller than that is not a result. Your `settings.cfg`, the launcher and SteamVR's settings are put
 back when the series ends (`bench.sh --help` has the one limit).
 
-The table at the end comes from three sources:
+The table at the end comes from four sources:
 
-- **The engine's own per-frame statistics** over the measured window: frames per second, the share of
-  late frames (`late%`: those that took more than one and a half refreshes of the display), the usual
-  frame time, and the engine's timers for update, cull, draw and GPU. The update and draw timers include
-  the time the engine waits for SteamVR to let the next frame start, so they follow the frame rate, not
-  the work.
+- **SteamVR's own counters for the measured part** (`reproj%`: the share of display refreshes it filled
+  with a reprojected frame because the game's was not ready; `gpu_scene_ms`: the GPU time of the game's
+  frames as SteamVR timed them). This is the measure of what reaches the eyes, and the column to judge a
+  configuration by. `bench.sh` builds [`tools/vrstats.cpp`](../tools/vrstats.cpp) for it; without a
+  compiler these two columns stay empty.
+- **The engine's own per-frame statistics** over the measured window: frames per second, the usual frame
+  time, the share of long frames (`late%`), and the engine's timers for update, cull, draw and GPU. Read
+  them for where the engine's time goes, not for smoothness: the engine reported 72 frames a second in
+  runs where SteamVR reprojected 40% of the refreshes, and `late%` was the same at 0% and at 54%. The
+  update and draw timers include the time the engine waits for SteamVR to let the next frame start, and
+  the GPU timer spans the time the CPU takes to hand over the frame's commands.
 - **CPU time per thread** (`thr_main`, `thr_1` to `thr_3`, `thr_all`, in milliseconds per frame, and
-  `busiest%`, the share of one core the busiest thread used). Waiting is not counted. This is the column
-  to rank configurations by: SteamVR holds a game that misses the display rate at exactly half of it, so
-  very different configurations all read 36 fps at 72 Hz, while the work per frame still differs.
-  `benchtool.py threads <run directory>` names the threads.
-- **SteamVR's summary of the whole session**, loading included: its CPU and GPU time per frame and the
-  share of frames it reprojected.
+  `busiest%`, the share of one core the busiest thread used). Waiting is not counted, so these compare
+  configurations whatever rate SteamVR holds the game at. `benchtool.py threads <run directory>` names
+  the threads.
+- **SteamVR's summary of the whole session**, loading included: its CPU and "GPU" time per frame (the
+  second is close to the frame interval whatever the GPU did) and `reproj_session%`.
 
 ## A played route: `scripts/measure.sh`
 

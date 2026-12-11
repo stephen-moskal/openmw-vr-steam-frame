@@ -169,11 +169,20 @@ three patches.
 - The build directory's own `openmw.cfg` (relative paths: `resources=./resources`,
   `data=./resources/vfs-mw`) is read first, so the engine runs in place. User settings and saves go to
   `~/.config/openmw` and `~/.local/share/openmw`.
+- **Settings come in three layers.** OpenMW reads `defaults.bin` next to the binary, then a
+  `settings.cfg` next to the binary if there is one, then `~/.config/openmw/settings.cfg`; the log lists
+  them as "Loading settings file". The middle one is how this build changes a default for everyone
+  without touching the player's file ([`config/game-settings.cfg`](../config/game-settings.cfg), copied
+  there by `build.sh`): whatever the player sets still wins. It may only name settings the engine has
+  (`scripts/check.sh` checks that), see [below](#two-things-that-stop-the-game-before-it-starts).
 - Morrowind's Proton prefix (`steamapps/compatdata/22320`) isn't used.
 - The Steam shortcut targets `~/openmw-vr/OpenMW-VR`, a shell script that sets
-  `OPENMW_DISABLE_CRASH_CATCHER=1` (see below) and `exec`s `openmw_vr`. `steamos-add-to-steam` adds it,
-  the same way Desktop Mode's "Add to Steam" does. Steam then runs it natively, not in a Steam Linux
-  Runtime container, which matters because the binary links against SteamOS's own libraries.
+  `OPENMW_DISABLE_CRASH_CATCHER=1` (see below), loads the
+  [trace-marker library](#the-driver-thread-that-was-writing-text) and `exec`s `openmw_vr`.
+  `steamos-add-to-steam` adds it, the same way Desktop Mode's "Add to Steam" does. Steam then runs it
+  natively, not in a Steam Linux Runtime container, which matters because the binary links against
+  SteamOS's own libraries. Steam passes the launcher the shortcut's id as `SteamAppId`; SteamVR knows the
+  game as `steam.app.<that id>`.
 
 ## Problems we hit, in order
 
@@ -309,6 +318,7 @@ peacefully" a few milliseconds after the settings are read.
 | Exact GL errors | Run with `MESA_DEBUG=1`; Mesa prints the failing call and the reason ([`scripts/diag.sh`](../scripts/diag.sh)) |
 | What the game renders | With `[VR] mirror texture = true`, the desktop window shows the eye images; `xwininfo -display :0 -root -tree` finds it, `xwd -display :0 -id <id>` grabs it, and `ffmpeg` turns the `.xwd` into PNG ([`scripts/diag.sh`](../scripts/diag.sh)). SteamVR only requests frames while the headset is worn. |
 | SteamVR tool | `/opt/steamvr/bin/linuxarm64/vrcmd` reads and sets SteamVR's settings (`--settings-int steam.app.<shortcut id>.preferredRefreshRate`, `--set-settings-int …`; booleans take `1` or `0`) and hides the dashboard (`--hidedashboard`). It can set a key but not remove one |
+| SteamVR's frame counters while the game runs | [`tools/vrstats.cpp`](../tools/vrstats.cpp) (its first lines say how to build it): frames presented and reprojected so far, and the GPU time of recent frames. `vrstats --remove-setting <section> <key>` removes a SteamVR setting. The engine's own frame rate is not a substitute: it read 72 fps while SteamVR reprojected 40% of the refreshes |
 | CPU time per thread | `scripts/benchtool.py snapshot <pid>` twice, or a bench run and `benchtool.py threads <run directory>`: milliseconds of CPU per frame for each thread, and how much of it in the kernel |
 | Where a thread spends its time | `perf record -F 799 -g -p <pid> -- sleep 20`, then `perf report --stdio --no-children --sort dso,symbol` (add `--tid <thread id>`); works without root. Kernel symbols are hidden, user-space call chains are not |
 | What is written to the kernel's trace buffer | `cat /sys/kernel/tracing/trace` (readable by the `perf` group) |

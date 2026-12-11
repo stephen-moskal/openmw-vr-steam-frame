@@ -4,25 +4,37 @@
 
 ### The frame rate
 
-- The game keeps up with the display. In the test scene (outdoors in Pelagiad, Performance mode,
-  1728×1728 per eye, measured unattended) it runs at 72 fps on a 72 Hz display and at 89 fps on a 90 Hz
-  one. Releases 1.0 and 1.1.0 ran the same scene at 36 fps.
-- The cause was outside the game. SteamOS's graphics driver (Mesa, built with gpuvis tracing) wrote a line
-  of text into the kernel's trace buffer at the start and end of every traced driver function, one of
-  which runs for each OpenGL draw call. That kept the driver's thread busy for 17 ms a frame, and SteamVR
+Releases 1.0 and 1.1.0 ran at half the display rate, 36 frames a second, with SteamVR filling in the
+rest. This release keeps SteamVR's 72 Hz: in the places measured (Pelagiad, Vivec, Balmora, Seyda Neen;
+unattended, 1728×1728 per eye) SteamVR had to fill in between none and 4% of the frames in Performance
+mode, and up to 9% in the Balanced profile. Two things were in the way, and neither was the engine's
+speed.
+
+- **The graphics driver wrote trace markers.** SteamOS's Mesa, built with gpuvis tracing, wrote a line of
+  text into the kernel's trace buffer at the start and end of every traced driver function, one of which
+  runs for each OpenGL draw call. That kept the driver's thread busy for 17 ms a frame, and SteamVR
   holds a game that misses the display rate at half of it. The launcher now loads a small library
-  (`lib/no_trace_marker.so`, source in `shim/`) that stops the markers for the game. Nothing in the engine
-  changed for this.
-- At 72 Hz the frames arrive unevenly (about one refresh in six shows no new frame); at 90 Hz they do
-  not. SteamVR runs the game at 72 Hz unless told otherwise; see
-  [docs/PERFORMANCE.md](docs/PERFORMANCE.md#setting-the-refresh-rate).
+  (`lib/no_trace_marker.so`, source in `shim/`) that stops the markers for the game.
+- **Every transparent object was drawn twice.** The engine's "transparent postpass" redraws them into a
+  depth buffer that only post-processing shaders read. Among trees that is every leaf, and with it
+  SteamVR still filled in a third of the frames at Pelagiad. The release ships a `settings.cfg` next to
+  the game that turns the pass off; your own `settings.cfg` overrides it, and you want it back on
+  (`[Post Processing] transparent postpass = true`) only if you add post-processing shaders that need
+  the depth of transparent objects.
+
+Nothing in the engine changed for either. SteamVR runs the game at 72 Hz, and that is the rate it keeps;
+at 80 and 90 Hz it makes more frames but too many of them late. `setup.sh --refresh-rate 90` makes the
+launcher ask SteamVR for another rate if you want to try. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ### For measuring
 
 - `scripts/bench.sh` runs a list of configurations one after another through Steam, each from the same
-  save, and tabulates them: frames per second, late frames, the engine's timers, SteamVR's summary, and
-  the CPU time each thread used per frame. It can run with nobody in the headset (`--unattended`), set
-  SteamVR's refresh rate and resolution per run, and compare two builds.
+  save, and tabulates them: SteamVR's own count of reprojected frames over the measured part, the GPU
+  time of the game's frames, frames per second, the engine's timers, and the CPU time each thread used
+  per frame. It can run with nobody in the headset (`--unattended`), move the player to another place,
+  set SteamVR's refresh rate and resolution per run, and compare two builds.
+- `tools/vrstats.cpp` reads SteamVR's frame counters while the game runs, and can remove a SteamVR
+  setting, which SteamVR's own tool cannot.
 - An environment variable for benchmarks, `OPENMW_VR_LEVEL_HEAD`, makes the game take the head as level
   and facing forward (patch 10).
 

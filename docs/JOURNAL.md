@@ -225,3 +225,26 @@ The same day, after release 1.1.0 was published.
 - **16:52–17:04** Series 04 on a quiet machine: 34–36 fps with the markers; 72 without, unevenly paced;
   88.9 at 90 Hz with 1% late frames; 60 at 120 Hz. Multiview crashed in all five of its runs.
 - **~17:08** The library and the 90 Hz setting put on the installed 1.1.0 for a play test.
+- **17:18–17:24** The owner's play test at 90 Hz, a cave and the Ascadian Isles: SteamVR reprojected 26%
+  of the frames, against 46% at 72 Hz earlier that day. Better, and not the clean 90 the bench had shown.
+- **17:28–17:42** Could the engine ask for its refresh rate? A patch that requests one through
+  `XR_FB_display_refresh_rate` first stopped the game at start-up (a default setting that the engine's
+  typed settings did not declare; its error dialog then kept Steam from starting the game again), and,
+  rewritten to take the rate from the environment, showed that SteamVR offers exactly one rate there, the
+  one its own setting chose. Dropped.
+- **17:44–18:08** Other places. `coc "Balmora"` after loading the save; at 72 Hz every place but Pelagiad
+  kept SteamVR's count of reprojected frames at 2–6% for the session, Vivec included. Pelagiad: 29%,
+  with the engine reporting 71.9 frames a second.
+- **17:57–18:13** An attempt to measure that from inside the engine (how many refreshes each frame
+  spans, from the predicted display times) read zero missed refreshes everywhere, and was dropped for a
+  small program that reads SteamVR's own counters before and after the measured part. Pelagiad: 40%
+  reprojected; Vivec: 1%. The GPU time of a Pelagiad frame is 8 ms, of a Vivec frame 2.
+- **18:13–18:26** Series 07, Pelagiad with one thing changed at a time. A lower resolution helps, as
+  expected. So does `transparent postpass = false`, from 30–35% to 5%: the pass redraws every transparent
+  object, every leaf, for post-processing shaders that are not there. At 90 Hz SteamVR held the game at
+  45; the 88.9 frames a second of the afternoon had been the lucky side of a threshold.
+- **18:26–18:49** A `settings.cfg` next to the binary is read as defaults under the player's own, so the
+  postpass can be off for everyone without an engine change. Series 08 and 09 with it: 72 Hz keeps
+  reprojection at 0–4% in four places (0–9% in the Balanced profile), 80 Hz does badly at Pelagiad, 90 Hz
+  gives 5–37%. The recommendation of the afternoon, 90 Hz, was wrong, and came from judging by the
+  engine's frame times.

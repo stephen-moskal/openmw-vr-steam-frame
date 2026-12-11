@@ -37,6 +37,16 @@ You need:
 launcher then starts the new release; your saves, settings and the Steam library entry stay as they are.
 Delete the old release's directory when you are happy with the new one.
 
+## Frame rate
+
+The game runs at SteamVR's 72 Hz and, in the places we measured, keeps it. Two things make that so, and
+both can be undone: the launcher loads `lib/no_trace_marker.so` (take that line out of
+`~/openmw-vr/OpenMW-VR` to trace the game with gpuvis), and the `settings.cfg` in this directory turns off
+OpenMW's transparent postpass (set `[Post Processing] transparent postpass = true` in your own
+`settings.cfg` if you add post-processing shaders that need the depth of transparent objects).
+`setup.sh --refresh-rate 90` makes the launcher ask SteamVR for another display rate; in our measurements
+the game did not keep 80 or 90 Hz outdoors.
+
 ## Controls
 
 `CONTROLS.md` in this directory has the full layout. In short: left stick to move, right stick to turn,
@@ -65,7 +75,8 @@ or settings itself.
 | `openmw_vr` | OpenMW-VR, the VR game |
 | `openmw` | the same engine without VR (flat screen) |
 | `openmw-iniimporter` | imports Morrowind.ini settings; setup.sh uses it |
-| `lib/` | the FFmpeg libraries this build uses (LGPL; see `BUILDINFO.txt`) |
+| `lib/` | the FFmpeg libraries this build uses (LGPL; see `BUILDINFO.txt`), and `no_trace_marker.so`, which the launcher loads so that SteamOS's graphics driver writes no trace markers for the game (source in `shim/`) |
+| `settings.cfg` | defaults this build adds for the Frame; anything in your own `~/.config/openmw/settings.cfg` overrides it |
 | `openmw.cfg`, `defaults.bin`, `resources/`, ... | engine data; the release runs in place |
 | `setup.sh` | the one-time setup described above |
 | `CONTROLS.md` | the controller layout |

@@ -26,6 +26,9 @@ mkdir -p "$OUT/licenses"
 cp -a "$BUILD"/{openmw_vr,openmw,openmw-iniimporter,openmw.cfg,defaults.bin,gamecontrollerdb.txt} "$OUT/"
 cp -a "$BUILD"/{openxrinteractionprofiles.xml,resources} "$OUT/"
 [ -f "$BUILD/overrides.bin" ] && cp -a "$BUILD/overrides.bin" "$OUT/"
+# The defaults this build adds for the Frame; from the repository, so that a build tree made before the
+# file existed still packages with it.
+cp "$REPO_DIR/config/game-settings.cfg" "$OUT/settings.cfg"
 strip --strip-unneeded "$OUT/openmw_vr" "$OUT/openmw" "$OUT/openmw-iniimporter"
 # The private FFmpeg build.sh made. The binaries look in lib/ next to themselves first (their RUNPATH
 # starts with $ORIGIN/lib), so these are used whatever FFmpeg the SteamOS of the day has.

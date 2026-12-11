@@ -149,5 +149,10 @@ step "Trace-marker library"
 mkdir -p "$BUILD/lib"
 gcc -O2 -fPIC -shared -Wall -Wextra -o "$BUILD/lib/no_trace_marker.so" "$REPO_DIR/shim/no_trace_marker.c"
 
+# The defaults this build adds for the Frame (see the top of config/game-settings.cfg): OpenMW reads a
+# settings.cfg next to the binary after its own defaults and before the player's.
+step "Frame defaults"
+cp "$REPO_DIR/config/game-settings.cfg" "$BUILD/settings.cfg"
+
 step "DONE"
 echo OK >"$ROOT/logs/status"

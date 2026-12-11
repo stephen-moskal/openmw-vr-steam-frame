@@ -6,12 +6,17 @@
 #   - writes recommended settings                 -> ~/.config/openmw/settings.cfg (kept if it exists)
 #   - writes the launcher ~/openmw-vr/OpenMW-VR and adds it to Steam as a non-Steam game (once)
 #
-# Usage: setup.sh [--morrowind-dir DIR] [OPENMW_DIR]
+# Usage: setup.sh [--morrowind-dir DIR] [--refresh-rate HZ] [OPENMW_DIR]
 #        setup.sh --uninstall
 #   OPENMW_DIR is the directory containing openmw_vr. Default: this script's directory when openmw_vr is
 #   next to it (binary release), otherwise ~/openmw-vr/build (source build).
 #   --morrowind-dir DIR  the Morrowind folder (the one that contains "Data Files"), if it isn't in a
 #                        Steam library. Without it, every Steam library folder is searched.
+#   --refresh-rate HZ    a display rate the launcher asks SteamVR to run the game at, the first time it
+#                        is started; a rate already set in SteamVR is left alone. Without the option
+#                        (or with 0) SteamVR is left alone and runs the game at 72 Hz, the rate the game
+#                        kept in every place we measured (docs/PERFORMANCE.md). 80 and 90 are the others
+#                        worth trying.
 #   --uninstall          removes the launcher and says what else is on the headset; saves and settings
 #                        are never deleted.
 # Environment overrides: MORROWIND_DIR, LAUNCHER, ADD_TO_STEAM=0 (don't touch the Steam library).
@@ -25,13 +30,16 @@ STEAM=$HOME/.local/share/Steam
 MW=${MORROWIND_DIR:-}
 OPENMW_ARG=
 UNINSTALL=0
+REFRESH_RATE=0
 
 while [ $# -gt 0 ]; do
     case $1 in
         --uninstall) UNINSTALL=1 ;;
         --morrowind-dir) [ $# -ge 2 ] || { echo "--morrowind-dir needs a directory" >&2; exit 2; }; MW=$2; shift ;;
         --morrowind-dir=*) MW=${1#*=} ;;
-        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --refresh-rate) [ $# -ge 2 ] || { echo "--refresh-rate needs a number" >&2; exit 2; }; REFRESH_RATE=$2; shift ;;
+        --refresh-rate=*) REFRESH_RATE=${1#*=} ;;
+        -h|--help) awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; exit 0 ;;
         -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
         *) OPENMW_ARG=$1 ;;
     esac
@@ -55,6 +63,7 @@ else
     OPENMW_DIR=$HOME/openmw-vr/build
 fi
 [ -x "$OPENMW_DIR/openmw_vr" ] || { echo "openmw_vr not found in $OPENMW_DIR" >&2; exit 1; }
+case $REFRESH_RATE in ''|*[!0-9]*) echo "--refresh-rate wants a whole number of Hz (or 0), not '$REFRESH_RATE'" >&2; exit 2 ;; esac
 
 # Morrowind may be in any Steam library folder (another drive, the SD card). Steam lists them in
 # libraryfolders.vdf as  "path"  "<folder>".
@@ -136,6 +145,18 @@ export OPENMW_DISABLE_CRASH_CATCHER=1
 # halves this game's frame rate. This library makes them skip it (shim/no_trace_marker.c). Take the line
 # out to trace the game with gpuvis.
 [ -f "$OPENMW_DIR/lib/no_trace_marker.so" ] && export LD_PRELOAD="$OPENMW_DIR/lib/no_trace_marker.so\${LD_PRELOAD:+:\$LD_PRELOAD}"
+$(if [ "$REFRESH_RATE" != 0 ]; then cat <<RATE
+# Asked for with setup.sh --refresh-rate: SteamVR runs a game it has no setting for at 72 Hz; give this
+# one $REFRESH_RATE Hz, once. A rate that is already set, here or in SteamVR, is left alone. (Steam tells
+# the launcher the game's id.)
+vrcmd=\${VRCMD:-/opt/steamvr/bin/linuxarm64/vrcmd}
+if [ -n "\${SteamAppId:-}" ] && [ -x "\$vrcmd" ]; then
+    key=steam.app.\$SteamAppId.preferredRefreshRate
+    [ -n "\$("\$vrcmd" --settings-int "\$key" 2>/dev/null | tail -n 1 | sed -n 's/^.*=//p')" ] \\
+        || "\$vrcmd" --set-settings-int "\$key" $REFRESH_RATE >/dev/null 2>&1
+fi
+RATE
+fi)
 exec "$OPENMW_DIR/openmw_vr" "\$@"
 EOF
 chmod +x "$LAUNCHER"

@@ -105,4 +105,39 @@ h=$(new_home noshim main)
 check "a release without the library sets up" run "$h" "$T/game"
 check "  and its launcher preloads nothing" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload= args="
 
+# --- the launcher and SteamVR's refresh rate for the game. SteamVR runs a game it has no setting for at
+# 72 Hz, and by default the launcher leaves it at that. Set up with --refresh-rate, it gives the game that
+# rate once, through SteamVR's tool, and leaves a rate that is already set alone. The stand-in for the
+# tool records how it was called and answers as $FAKE_VR_ANSWER says.
+cat >"$T/bin/vrcmd" <<'S'
+#!/bin/bash
+echo "$*" >>"$VRCMD_LOG"
+case $1 in --settings-int) echo "some chatter"; echo "${FAKE_VR_ANSWER:-}" ;; esac
+S
+chmod +x "$T/bin/vrcmd"
+launch() { # launch <home> [VAR=value...]: runs the launcher as Steam would, prints what the stand-in tool was asked
+    local home=$1; shift
+    : >"$T/vrcmd.log"
+    env VRCMD="$T/bin/vrcmd" VRCMD_LOG="$T/vrcmd.log" "$@" "$home/openmw-vr/OpenMW-VR" >"$T/launch.out" 2>/dev/null
+    cat "$T/vrcmd.log"
+}
+h=$(new_home norate main)
+check "setup without a refresh rate" run "$h" "$T/game"
+check "  the launcher leaves SteamVR alone" test -z "$(launch "$h" SteamAppId=4242)"
+check "  and starts the game" grep -q '^preload= args=$' "$T/launch.out"
+h=$(new_home rate main)
+check "setup --refresh-rate 90" run "$h" --refresh-rate 90 "$T/game"
+check "  the launcher asks SteamVR for the game's rate and, finding none, sets 90 Hz" test "$(launch "$h" SteamAppId=4242 | tr '\n' ';')" = "--settings-int steam.app.4242.preferredRefreshRate;--set-settings-int steam.app.4242.preferredRefreshRate 90;"
+check "  and still starts the game" grep -q '^preload= args=$' "$T/launch.out"
+check "  a rate that is already set is left alone" test "$(launch "$h" SteamAppId=4242 FAKE_VR_ANSWER=steam.app.4242.preferredRefreshRate=120 | tr '\n' ';')" = "--settings-int steam.app.4242.preferredRefreshRate;"
+check "  started outside Steam (no SteamAppId), SteamVR is not touched" test -z "$(launch "$h")"
+check "  without SteamVR's tool the game still starts" bash -c 'SteamAppId=4242 VRCMD=/nonexistent/vrcmd "$1" 2>/dev/null | grep -q "^preload= args=$"' _ "$h/openmw-vr/OpenMW-VR"
+h=$(new_home rate80 main)
+check "setup --refresh-rate=80" run "$h" --refresh-rate=80 "$T/game"
+check "  the launcher sets 80 Hz" test "$(launch "$h" SteamAppId=7 | tail -n 1)" = "--set-settings-int steam.app.7.preferredRefreshRate 80"
+h=$(new_home rate0 main)
+check "setup --refresh-rate 0" run "$h" --refresh-rate 0 "$T/game"
+check "  the launcher leaves SteamVR alone" test -z "$(launch "$h" SteamAppId=7)"
+check "  a refresh rate that is not a number is refused" bash -c '! HOME="$1" PATH="$2/bin:$PATH" bash "$3" --refresh-rate fast "$2/game"' _ "$h" "$T" "$SETUP"
+
 if [ "$failures" = 0 ]; then echo "setup.sh: all tests passed"; else echo "setup.sh: $failures test(s) failed"; exit 1; fi

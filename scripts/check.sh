@@ -4,12 +4,14 @@
 #   - every patch starts with a description and applies, in order, to a clean checkout of the pinned
 #     OpenMW-VR tag (the tag build.sh builds)
 #   - in the patched tree, the VR Lua scripts and the OpenXR profile database still parse
+#   - config/game-settings.cfg, shipped next to the binary as defaults, names only settings the engine has
 #
 # Usage: check.sh [SRC]
 #   SRC is a git checkout that contains the pinned tag. Default: $ROOT/src (~/openmw-vr/src on the
 #   headset). It is not modified: the patches are applied in a temporary worktree. On another computer:
 #     git clone --depth 1 --branch <tag> https://gitlab.com/madsbuvi/openmw.git /some/dir && check.sh /some/dir
-# Environment overrides: ROOT, PATCHES (directory of patches to check; default: this repository's).
+# Environment overrides: ROOT, PATCHES (directory of patches to check; default: this repository's), GAME_SETTINGS
+#   (the game-level settings file to check; default: config/game-settings.cfg).
 set -uo pipefail
 
 REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
@@ -100,6 +102,30 @@ if [ "$applied" = 1 ]; then
         fi
     else
         skip "XML well-formedness (no python3 here)"
+    fi
+    # The settings.cfg shipped next to the binary is read as defaults, and the engine stops on a default
+    # it does not know: every key of config/game-settings.cfg must be in the patched settings-default.cfg.
+    if command -v python3 >/dev/null 2>&1; then
+        if unknown=$(python3 -c "
+import re, sys
+def keys(path):
+    found, section = set(), None
+    for line in open(path, encoding=\"utf-8\"):
+        line = line.strip()
+        if line.startswith(\"[\") and line.endswith(\"]\"):
+            section = line[1:-1]
+        elif line and not line.startswith(\"#\") and \"=\" in line:
+            found.add((section, line.split(\"=\", 1)[0].strip()))
+    return found
+ours, theirs = keys(sys.argv[1]), keys(sys.argv[2])
+missing = sorted(\"[%s] %s\" % k for k in ours - theirs)
+print(\"; \".join(missing) if missing else \"%d settings\" % len(ours))
+sys.exit(1 if missing or not ours else 0)
+" "${GAME_SETTINGS:-$REPO_DIR/config/game-settings.cfg}" "$tree/files/settings-default.cfg"); then
+            ok "config/game-settings.cfg names only settings the engine knows ($unknown)"
+        else
+            bad "config/game-settings.cfg has settings the engine does not know (the game would not start): $unknown"
+        fi
     fi
 fi
 

@@ -22,7 +22,7 @@ Frame's controllers natively; what changed is in the [changelog](CHANGELOG.md).
 
 | Works | Needs work |
 |---|---|
-| Native aarch64 build on the headset, about 35 minutes | Frame rate: the game rendered at about 33–40 fps, reprojected by SteamVR to 72 Hz, when measured in October; it has not been improved or re-measured since ([performance notes](docs/PERFORMANCE.md)) |
+| Native aarch64 build on the headset, about 35 minutes | Frame rate in release 1.1.0: about half the display rate (33–40 fps). The cause is found and fixed on the `optimizations` branch for release 1.2.0, where the test scene runs at 72 fps on a 72 Hz display and 89 fps at 90 Hz ([performance notes](docs/PERFORMANCE.md)) |
 | OpenXR through SteamVR's ARM64 runtime, OpenGL via Zink | Resolution: SteamVR picks 1440×1440 or 1728×1728 per eye (the panels are 2160×2160) |
 | Head and hand tracking; every button of the Frame controllers through their own OpenXR profile ([controls](docs/CONTROLS.md)) | Menus are driven with the laser pointer only; the D-pad and sticks don't move through them |
 | VR main menu, HUD, inventory, dialogue; launching from the Steam library | To open a door or pick something up you hold the grip for the pointer first; A alone does nothing |
@@ -148,7 +148,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 
 | Issue | Effect | Status |
 |---|---|---|
-| The game renders at 33–40 fps (October measurement) | SteamVR reprojects to 72 Hz; a rate between 36 and 72 makes SteamVR switch back and forth, which can feel like stutter | The subject of release 1.2.0: a steady half rate first, then multiview ([PERFORMANCE.md](docs/PERFORMANCE.md#next-steps)) |
+| Releases 1.0 and 1.1.0 render at 33–40 fps | SteamOS's graphics driver writes a trace marker into the kernel at every draw call, which held the game at half the display rate; SteamVR filled in the other frames | Fixed for release 1.2.0 by a small library the launcher loads ([`shim/no_trace_marker.c`](shim/no_trace_marker.c)); measurements and what is still open in [PERFORMANCE.md](docs/PERFORMANCE.md) |
 | Menus are pointer-only; activating needs the pointer | The D-pad and sticks don't navigate menus, and A does nothing unless the grip is held | OpenMW-VR's design; planned for a later release ([CONTROLS.md](docs/CONTROLS.md)) |
 | Soft image | 1440 or 1728 pixels per eye on a 2160-pixel panel | Limited by GPU time; see above |
 | Small, soft UI text | Morrowind's UI is small in VR | Font size 18 (OpenMW's maximum) and VR panels a third larger ([patch 03](patches/03-larger-vr-ui.patch)) |
@@ -188,14 +188,16 @@ its complete source. Run `scripts/check.sh` first.
 | [`scripts/diag.sh`](scripts/diag.sh) | Diagnostic run: Mesa GL error log and screenshots of the eye images |
 | [`scripts/check.sh`](scripts/check.sh) | Checks that need no headset: scripts parse, tests pass, patches apply to the pinned tag |
 | [`scripts/measure.sh`](scripts/measure.sh) | Files a play session's frame statistics with the conditions it ran under |
+| [`scripts/bench.sh`](scripts/bench.sh) | Runs a series of configurations one after another and tabulates them, worn or unattended |
 | [`tests/`](tests) | Tests for the scripts |
 | [`patches/`](patches) | The source changes the Frame needs, each with a description |
+| [`shim/`](shim) | The library that keeps the graphics drivers from writing trace markers for the game |
 | [`config/settings.cfg`](config/settings.cfg) | Recommended OpenMW settings |
 | [`docs/BUILDING.md`](docs/BUILDING.md) | Building from source in detail |
 | [`docs/TECHNICAL-NOTES.md`](docs/TECHNICAL-NOTES.md) | How the Frame's VR and graphics stack fit together, every problem we hit and its fix |
 | [`docs/CONTROLS.md`](docs/CONTROLS.md) | The controller layout, left-handed play, rebinding |
-| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measurements, clock caps, and the plan for a higher frame rate |
-| [`docs/BENCH.md`](docs/BENCH.md) | The route to play so that frame-rate measurements compare |
+| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measurements, what held the frame rate at half, clock caps, and what is next |
+| [`docs/BENCH.md`](docs/BENCH.md) | How to measure: a series of configurations in one sitting, and the route to play |
 | [`CHANGELOG.md`](CHANGELOG.md) | What each release changed |
 | [`docs/JOURNAL.md`](docs/JOURNAL.md) | Chronological log of how this install came together |
 | [`docs/RELEASE-README.md`](docs/RELEASE-README.md) | README shipped inside the binary release |

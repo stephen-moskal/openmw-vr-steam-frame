@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.2.0 (in preparation)
+
+### The frame rate
+
+- The game keeps up with the display. In the test scene (outdoors in Pelagiad, Performance mode,
+  1728×1728 per eye, measured unattended) it runs at 72 fps on a 72 Hz display and at 89 fps on a 90 Hz
+  one. Releases 1.0 and 1.1.0 ran the same scene at 36 fps.
+- The cause was outside the game. SteamOS's graphics driver (Mesa, built with gpuvis tracing) wrote a line
+  of text into the kernel's trace buffer at the start and end of every traced driver function, one of
+  which runs for each OpenGL draw call. That kept the driver's thread busy for 17 ms a frame, and SteamVR
+  holds a game that misses the display rate at half of it. The launcher now loads a small library
+  (`lib/no_trace_marker.so`, source in `shim/`) that stops the markers for the game. Nothing in the engine
+  changed for this.
+- At 72 Hz the frames arrive unevenly (about one refresh in six shows no new frame); at 90 Hz they do
+  not. SteamVR runs the game at 72 Hz unless told otherwise; see
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md#setting-the-refresh-rate).
+
+### For measuring
+
+- `scripts/bench.sh` runs a list of configurations one after another through Steam, each from the same
+  save, and tabulates them: frames per second, late frames, the engine's timers, SteamVR's summary, and
+  the CPU time each thread used per frame. It can run with nobody in the headset (`--unattended`), set
+  SteamVR's refresh rate and resolution per run, and compare two builds.
+- An environment variable for benchmarks, `OPENMW_VR_LEVEL_HEAD`, makes the game take the head as level
+  and facing forward (patch 10).
+
 ## 1.1.0 (2026-12-11)
 
 Release 1.0 stopped installing when SteamOS 0.5 arrived, and it had no bindings of its own for the Frame's

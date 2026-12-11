@@ -4,7 +4,7 @@
  * user write to it (/sys/kernel/tracing/trace_marker). Mesa then formats a line of text and makes a
  * write() system call at the start and at the end of every traced driver function. One of those is the
  * function behind each OpenGL draw call, and OpenMW makes a few thousand draw calls a frame: on the Steam
- * Frame this cost the driver's thread 12 of its 17 ms a frame and held the game at half the display rate.
+ * Frame this cost the driver's thread 13 of its 17 ms a frame and held the game at half the display rate.
  *
  * Mesa has no switch for it. It does give up quietly when it cannot open the marker file, so this
  * library, loaded with LD_PRELOAD, makes exactly that one open fail and passes every other open straight

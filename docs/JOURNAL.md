@@ -195,3 +195,33 @@ since October. Times are the headset's.
 Not exercised: the left-handed layout in the headset, and the pause being put back after a load that
 happens while the headset is off (a load started from the command line finishes before the first frame,
 so the ordinary pause covers it).
+
+## Half the frame rate, found
+
+The same day, after release 1.1.0 was published.
+
+- **~14:30–15:15** `scripts/bench.sh`: a list of configurations, each started through Steam from the same
+  save, measured and quit. The first series (14:58) was run with the owner in the headset and lost most
+  of its runs when the headset came off. One of the three that counted showed 60 fps with
+  `lighting method = shaders`, and that was reported as a likely win too early.
+- **~15:20** Unattended runs. SteamVR renders a game at full rate with the headset off once
+  `power.pauseCompositorOnStandby` is 0 (the tool takes `1` and `0`, and reads `true` as 0). Patch 10
+  lets the game hold the head level, so the view does not depend on how the headset lies. The dashboard
+  that SteamVR shows ten seconds after a game exits keeps the next game from getting focus;
+  `vrcmd --hidedashboard` removes it.
+- **15:36–15:55** Series 02, sixteen runs with the baseline three times among them: every configuration
+  at 36.0 fps but one. The 60 fps had been a different view. A frame rate that SteamVR pins at half the
+  display rate cannot rank anything.
+- **15:57** `perf record` on the running game: the game's draw thread spends half its time in
+  OpenSceneGraph's uniform handling, and the driver library is a small part of it. The conclusion drawn
+  then, that the cost lay in the engine per drawn object, was wrong about which thread mattered.
+- **16:23** The bench learns to record CPU time per thread and frame. The busiest thread is not the
+  game's but Mesa's `gdrv0`: 16.7 ms a frame, 8.9 of it in the kernel. The call chain of its kernel
+  samples ends at one address in `libgallium`; disassembled, a `vsnprintf` followed by a `write`.
+  `/sys/kernel/tracing/trace` is full of `mesa:st_draw_gallium` lines from `openmw_vr`.
+- **16:29–16:35** A small library that refuses to open `trace_marker`, loaded with `LD_PRELOAD`. Two
+  interleaved pairs: 36 fps with the markers, 72 without, while a build was compiling on the headset.
+- **16:17–16:51** In parallel, the multiview build (patch 11, on its own branch): 35 minutes.
+- **16:52–17:04** Series 04 on a quiet machine: 34–36 fps with the markers; 72 without, unevenly paced;
+  88.9 at 90 Hz with 1% late frames; 60 at 120 Hz. Multiview crashed in all five of its runs.
+- **~17:08** The library and the 90 Hz setting put on the installed 1.1.0 for a play test.

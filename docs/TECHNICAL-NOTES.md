@@ -249,7 +249,7 @@ Found on 2026-12-11 (SteamOS 0.5.11), and the reason the game ran at half the di
   a line of text (`vsnprintf`) and hands it to the kernel (`write`). One traced function,
   `st_draw_gallium`, runs for every OpenGL draw call; `zink_buffer_map` and others add to it.
 - A native Vulkan game makes few such calls. OpenMW through Zink makes a few thousand draw calls a frame,
-  so the driver's thread (`gdrv0`) spent 12 of its 17 ms per frame writing markers into a small ring
+  so the driver's thread (`gdrv0`) spent 13 of its 17 ms per frame writing markers into a small ring
   buffer (it held 458 lines when we looked). That thread was the slowest stage of the frame.
 
 This Mesa has no setting to turn the markers off (we found none), but it gives up quietly when it cannot
@@ -263,7 +263,7 @@ How it was found, for the next time a frame is slow for no visible reason:
 
 - **The frame rate said nothing.** SteamVR holds a game that misses the display rate at exactly half of
   it, so sixteen different configurations all measured 36.0 fps
-  ([series 02](PERFORMANCE.md#december-2026-where-the-time-went)).
+  ([series 02](PERFORMANCE.md#what-made-no-difference)).
 - **CPU time per thread did.** `scripts/bench.sh` now records how much CPU time each thread used per
   frame (`benchtool.py threads <run>`). The busiest thread was not the game's: it was Mesa's
   `openmw_v:gdrv0`, and more than half of its time was spent inside the kernel.

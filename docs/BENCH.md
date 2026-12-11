@@ -18,8 +18,10 @@ unattended view is not the one a person had, so compare unattended runs only wit
 ```
 
 A matrix file has one run per line: `label | settings.cfg overrides | environment | SteamVR's settings`
-([example](../config/bench/03-refresh-rates.matrix)). `game=DIR` in the environment column runs another
-build for that run; the fourth column sets the refresh rate (`preferredRefreshRate=90`) or the resolution
+([example](../config/bench/04-trace-markers.matrix)). `game=DIR` in the environment column runs another
+build for that run, and `LD_PRELOAD=` starts it without the
+[trace-marker library](PERFORMANCE.md#what-held-the-game-at-half-rate) the launcher normally loads; the
+fourth column sets the refresh rate (`preferredRefreshRate=90`) or the resolution
 (`resolutionOverride=2064`) SteamVR gives the game. Each run takes a little over a minute. Always include
 the baseline twice or more, spread through the series: the difference between its runs is the noise, and a
 change smaller than that is not a result. Your `settings.cfg`, the launcher and SteamVR's settings are put
@@ -27,9 +29,11 @@ back when the series ends (`bench.sh --help` has the one limit).
 
 The table at the end comes from three sources:
 
-- **The engine's own per-frame statistics** over the measured window: the frame time and the engine's
-  timers for update, cull, draw and GPU. The update and draw timers include the time the engine waits for
-  SteamVR to let the next frame start, so they follow the frame rate, not the work.
+- **The engine's own per-frame statistics** over the measured window: frames per second, the share of
+  late frames (`late%`: those that took more than one and a half refreshes of the display), the usual
+  frame time, and the engine's timers for update, cull, draw and GPU. The update and draw timers include
+  the time the engine waits for SteamVR to let the next frame start, so they follow the frame rate, not
+  the work.
 - **CPU time per thread** (`thr_main`, `thr_1` to `thr_3`, `thr_all`, in milliseconds per frame, and
   `busiest%`, the share of one core the busiest thread used). Waiting is not counted. This is the column
   to rank configurations by: SteamVR holds a game that misses the display rate at exactly half of it, so

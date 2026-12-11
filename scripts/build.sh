@@ -86,15 +86,29 @@ elif [ "$(git -C "$SRC" describe --tags --exact-match 2>/dev/null || true)" != "
     step "Switch source to $REF"
     git -C "$SRC" fetch --depth 1 origin tag "$REF"
     git -C "$SRC" checkout -f "$REF"
+    rm -f "$ROOT/logs/patches.applied"
 fi
 
 # Source fixes for the Frame, one topic per patch (each file starts with a description), in order.
-for p in "$PATCHES"/*.patch; do
-    if ! git -C "$SRC" apply --reverse --check "$p" 2>/dev/null; then
-        step "Patch: apply $(basename "$p")"
-        git -C "$SRC" apply "$p"
-    fi
-done
+# Whenever the tag or the patches differ from what was applied last time, a pristine copy of the tag is
+# patched and the checkout is made to match it. Only files whose content really changed are rewritten,
+# so Ninja rebuilds no more than a changed patch requires.
+want=$({ echo "$REF"; cat "$PATCHES"/*.patch; } | sha256sum | cut -d' ' -f1)
+if [ "$(cat "$ROOT/logs/patches.applied" 2>/dev/null)" != "$want" ]; then
+    step "Patches: $(ls "$PATCHES"/*.patch | wc -l) on $REF"
+    tmp=$(mktemp -d "$ROOT/patched.XXXXXX")
+    git -C "$SRC" worktree prune
+    git -C "$SRC" worktree add --quiet --detach "$tmp/src" "$REF"
+    for p in "$PATCHES"/*.patch; do
+        echo "  $(basename "$p")"
+        git -C "$tmp/src" apply "$p"
+    done
+    # No -t: a file that is identical keeps its time stamp; one that differs is written with a new one.
+    rsync -rlp --checksum --delete --exclude .git "$tmp/src/" "$SRC/"
+    git -C "$SRC" worktree remove --force "$tmp/src"
+    rmdir "$tmp"
+    echo "$want" >"$ROOT/logs/patches.applied"
+fi
 
 # OSG, Bullet, MyGUI, yaml-cpp, recastnavigation and the OpenXR loader aren't packaged on SteamOS,
 # so OpenMW's CMake downloads and builds them statically. The Qt tools (launcher, editor, wizard)

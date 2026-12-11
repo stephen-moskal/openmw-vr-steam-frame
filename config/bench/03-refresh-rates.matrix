@@ -1,0 +1,13 @@
+# Series 03: the display rate SteamVR runs the game at, and the multiview build.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+# SteamVR gives a game it has no setting for 72 Hz, and holds a game that misses the display rate at
+# half of it. The game needs about 18 ms a frame here, so a faster display should give a higher half.
+hz72-1   | | | preferredRefreshRate=72
+hz90-1   | | | preferredRefreshRate=90
+hz80     | | | preferredRefreshRate=80
+hz96     | | | preferredRefreshRate=96
+hz108    | | | preferredRefreshRate=108
+hz120    | | | preferredRefreshRate=120
+hz144    | | | preferredRefreshRate=144
+hz72-2   | | | preferredRefreshRate=72
+hz90-2   | | | preferredRefreshRate=90

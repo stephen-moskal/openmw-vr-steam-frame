@@ -5,22 +5,38 @@ rate while the headset is worn. There are two ways to get comparable numbers.
 
 ## A series in one sitting: `scripts/bench.sh`
 
-For comparing settings or builds. You sit in the headset, look straight ahead and press nothing; the script
-starts the game through Steam, loads the same save, waits for the world and for the headset, lets the scene
-settle, measures, quits the game and moves on to the next configuration.
+For comparing settings or builds. The script starts the game through Steam, loads the same save, waits for
+the world and for the headset, lets the scene settle, measures, quits the game and moves on to the next
+configuration. Either you sit in the headset, look straight ahead and press nothing, or, with
+`--unattended`, nobody wears it: SteamVR is told not to pause while the headset is off, and the game takes
+the head as level and facing forward, so the headset can lie anywhere as long as it is not moved. The
+unattended view is not the one a person had, so compare unattended runs only with each other.
 
 ```sh
-# on the headset (SSH or Konsole); put the headset on when it says so
-~/openmw-vr-steam-frame/scripts/bench.sh --save <a save> ~/openmw-vr-steam-frame/config/bench/01-settings.matrix
+# on the headset (SSH or Konsole)
+~/openmw-vr-steam-frame/scripts/bench.sh --unattended --save <a save> ~/openmw-vr-steam-frame/config/bench/01-settings.matrix
 ```
 
-A matrix file has one run per line: `label | settings.cfg overrides | environment`
-([example](../config/bench/01-settings.matrix)). Each run takes a little over a minute. The table at the end
-comes from two sources: the engine's own per-frame statistics over the measured window (frame time, and
-where it goes: update, cull, draw, GPU), and SteamVR's summary of the whole session (its CPU and GPU time
-per frame and the share of frames it reprojected). Always include the baseline twice: the difference
-between the two is the noise, and a change smaller than that is not a result. Your `settings.cfg` and the
-launcher are put back when the series ends.
+A matrix file has one run per line: `label | settings.cfg overrides | environment | SteamVR's settings`
+([example](../config/bench/03-refresh-rates.matrix)). `game=DIR` in the environment column runs another
+build for that run; the fourth column sets the refresh rate (`preferredRefreshRate=90`) or the resolution
+(`resolutionOverride=2064`) SteamVR gives the game. Each run takes a little over a minute. Always include
+the baseline twice or more, spread through the series: the difference between its runs is the noise, and a
+change smaller than that is not a result. Your `settings.cfg`, the launcher and SteamVR's settings are put
+back when the series ends (`bench.sh --help` has the one limit).
+
+The table at the end comes from three sources:
+
+- **The engine's own per-frame statistics** over the measured window: the frame time and the engine's
+  timers for update, cull, draw and GPU. The update and draw timers include the time the engine waits for
+  SteamVR to let the next frame start, so they follow the frame rate, not the work.
+- **CPU time per thread** (`thr_main`, `thr_1` to `thr_3`, `thr_all`, in milliseconds per frame, and
+  `busiest%`, the share of one core the busiest thread used). Waiting is not counted. This is the column
+  to rank configurations by: SteamVR holds a game that misses the display rate at exactly half of it, so
+  very different configurations all read 36 fps at 72 Hz, while the work per frame still differs.
+  `benchtool.py threads <run directory>` names the threads.
+- **SteamVR's summary of the whole session**, loading included: its CPU and GPU time per frame and the
+  share of frames it reprojected.
 
 ## A played route: `scripts/measure.sh`
 

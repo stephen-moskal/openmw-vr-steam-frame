@@ -30,14 +30,15 @@ check "gameid: finds the shortcut for a launcher" test "$(python3 "$TOOL" gameid
 check "  and the other one" test "$(python3 "$TOOL" gameid "$T/shortcuts.vdf" /home/steamos/other/run)" = $(( (111 << 32) | 0x02000000 ))
 check "  fails for a launcher Steam does not know" bash -c '! python3 "$1" gameid "$2" /nowhere/launcher' _ "$TOOL" "$T/shortcuts.vdf"
 
-# --- report: one run: 100 slow frames while the scene settles (50 ms), 100 frames at 25 ms, then 3 frames
-# of quitting at 500 ms. Only the 25 ms frames are inside the window.
+# --- report: one run: 150 slow frames while the scene settles (50 ms), 120 frames at 25 ms (3 s), then
+# 3 frames of quitting at 500 ms. The 2 s window ends 2 s before the last frame, so it lies inside the 25 ms
+# frames with half a second to spare at each end, and most of the frames of the run are slow ones.
 mkdir -p "$T/bench/01-baseline" "$T/bench/02-notworn"
 python3 - "$T/bench/01-baseline/frames.osgstats" <<'PY'
 import sys
 out, t = [], 10.0
-for n in range(203):
-    d = 0.05 if n < 100 else (0.025 if n < 200 else 0.5)
+for n in range(273):
+    d = 0.05 if n < 150 else (0.025 if n < 270 else 0.5)
     t += d
     out += ["Stats Viewer FrameNumber %d" % n, "    Frame duration\t%g" % d, "    Reference time\t%g" % t,
             "    Update traversal time taken\t0.004", "    mechanics_time_taken\t0.001",
@@ -65,4 +66,34 @@ check "  cull and draw from the camera block" test "$(col cull_ms)" = 3.0 -a "$(
 check "  resolution and focus" test "$(col eye)" = 1728x1728 -a "$(col focused)" = yes
 check "  a run without focus is flagged" grep -q '^02-notworn *NO' "$T/report.txt"
 
-if [ "$failures" = 0 ]; then echo "benchtool.py: all tests passed"; else echo "benchtool.py: $failures test(s) failed"; cat "$T/report.txt"; exit 1; fi
+# --- snapshot: a made-up /proc with a thread whose name has spaces and brackets in it
+mkdir -p "$T/proc/500/task/500" "$T/proc/500/task/501" "$T/proc/500/task/502"
+echo '500 (openmw_vr) S 1 500 500 0 -1 4194304 10 0 0 0 100 60 0 0 20 0 3 0 1000 0 0' >"$T/proc/500/task/500/stat"
+echo '501 (a (odd) name) R 1 500 500 0 -1 4194304 10 0 0 0 7 5 0 0 20 0 3 0 1000 0 0' >"$T/proc/500/task/501/stat"
+: >"$T/proc/500/task/502/stat"   # a thread that ended while we were reading
+python3 "$TOOL" snapshot 500 --proc "$T/proc" >"$T/snap.txt" 2>&1
+check "snapshot: the first line carries the time, the tick rate and the process" grep -q -E '^time [0-9.]+ ticks_per_second [0-9]+ pid 500$' "$T/snap.txt"
+check "  a thread is its id, its user and its system ticks, and its name" grep -q -x '500 100 60 openmw_vr' "$T/snap.txt"
+check "  a name with spaces and brackets does not shift the numbers" grep -q -x '501 7 5 a (odd) name' "$T/snap.txt"
+check "  a thread that cannot be read is left out" test "$(wc -l <"$T/snap.txt" | tr -d ' ')" = 3
+check "  fails for a process that is not there" bash -c '! python3 "$1" snapshot 999 --proc "$2"' _ "$TOOL" "$T/proc"
+
+# --- CPU time per thread: 4 s between the snapshots at 40 frames a second is 160 frames.
+# main 1.6 s -> 10.0 ms a frame; 501 3.2 s -> 20.0 (80% of a core); 502 0.8 s -> 5.0; 503 0.16 s -> 1.0;
+# 504 was born inside the window (0.16 s -> 1.0); 505 ended inside it and is left out. All: 37.0.
+# Of 501's 3.2 s, 0.8 s were spent in the kernel (5.0 ms a frame); the main thread spent none there.
+printf 'time 1000.000 ticks_per_second 100 pid 500\n500 90 10 openmw_vr\n501 40 10 openmw_vr:gl0\n502 0 0 openmw_vr\n503 10 0 openmw_vr:zfq0\n505 800 100 gone\n' >"$T/bench/01-baseline/threads.start"
+printf 'time 1004.000 ticks_per_second 100 pid 500\n500 250 10 openmw_vr\n501 280 90 openmw_vr:gl0\n502 80 0 openmw_vr\n503 20 6 openmw_vr:zfq0\n504 10 6 late one\n' >"$T/bench/01-baseline/threads.end"
+python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
+check "report: main thread CPU per frame (10.0 ms)" test "$(col thr_main)" = 10.0
+check "  the busiest other threads, in order (20.0, 5.0, 1.0)" test "$(col thr_1)" = 20.0 -a "$(col thr_2)" = 5.0 -a "$(col thr_3)" = 1.0
+check "  all threads together (37.0)" test "$(col thr_all)" = 37.0
+check "  how busy the busiest thread was (80% of a core)" test "$(col 'busiest%')" = 80
+check "  a run without snapshots shows a dash" test "$(awk 'NR==1 {for (i=1;i<=NF;i++) if ($i=="thr_main") c=i} /^02-notworn/ {print $c}' "$T/report.txt")" = -
+python3 "$TOOL" threads "$T/bench/01-baseline" --window 2 >"$T/threads.txt" 2>&1
+check "threads: lists each thread with its name, busiest first" test "$(awk 'NR==2 {print $1, $2, $4}' "$T/threads.txt")" = "501 20.0 80"
+check "  says how much of a thread's time was spent in the kernel (5.0 of 20.0)" test "$(awk '$1==501 {print $3}' "$T/threads.txt")" = 5.0
+check "  names the main thread" grep -q -E '^500 +10\.0 +0\.0 +40 +openmw_vr +\(main\)$' "$T/threads.txt"
+check "  keeps a name with a space in it" grep -q -E '^504 +1\.0 +0\.4 +4 +late one$' "$T/threads.txt"
+
+if [ "$failures" = 0 ]; then echo "benchtool.py: all tests passed"; else echo "benchtool.py: $failures test(s) failed"; cat "$T/report.txt" "$T/snap.txt" "$T/threads.txt" 2>/dev/null; exit 1; fi

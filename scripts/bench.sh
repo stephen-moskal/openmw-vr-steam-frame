@@ -9,12 +9,16 @@
 #
 # Usage: bench.sh [--unattended] [--game DIR] [--save FILE] [--warmup SECONDS] [--measure SECONDS] MATRIX
 #   MATRIX is a text file with one run per line (# starts a comment):
-#       label | settings.cfg overrides | environment
-#       baseline              |                                         |
-#       lighting-shaders      | Shaders/lighting method=shaders          |
-#       no-threaded-gl        |                                         | mesa_glthread=false
+#       label | settings.cfg overrides | environment | SteamVR's settings for the game
+#       baseline              |                                         |                     |
+#       lighting-shaders      | Shaders/lighting method=shaders          |                     |
+#       no-threaded-gl        |                                         | mesa_glthread=false |
+#       at-90-hz              |                                         |                     | preferredRefreshRate=90
 #     Overrides are 'Section/key=value', several separated by ';'. They are applied to a copy of your
-#     settings.cfg for that run only.
+#     settings.cfg for that run only. The environment column takes 'NAME=value' entries separated by
+#     spaces; 'game=DIR' among them runs the openmw_vr in DIR for that run (to compare two builds). The
+#     fourth column sets SteamVR's own per-game settings (preferredRefreshRate in Hz, resolutionOverride
+#     in pixels per eye side), several separated by ';'.
 #   --unattended  nobody in the headset: for the length of the series SteamVR is told not to pause when the
 #                 headset is not worn, and the game is told to take the head as level and facing forward
 #                 (OPENMW_VR_LEVEL_HEAD, see patches/10), so the headset can lie anywhere. Do not move it
@@ -25,8 +29,11 @@
 #   --warmup S    seconds to let the scene settle before measuring (default 12)
 #   --measure S   seconds measured (default 35)
 # Output: $ROOT/measurements/bench-<date>_<time>/<nn>-<label>/ with the game log, the engine's per-frame
-#   statistics, SteamVR's session summary and the settings used; and a table (scripts/benchtool.py report).
-# Your settings.cfg and the launcher are put back when the bench ends, however it ends.
+#   statistics, the CPU time of each thread, SteamVR's session summary and the settings used; and a table
+#   (scripts/benchtool.py report).
+# Your settings.cfg and the launcher are put back when the bench ends, however it ends. So are SteamVR's
+# settings for the game, with one limit: SteamVR's tool can set a key but not remove one, so a key that was
+# not set before is left at the value SteamVR uses for a game it has no setting for (72 Hz, 1728 pixels).
 # Environment overrides: ROOT (default ~/openmw-vr), LAUNCHER (default $ROOT/OpenMW-VR).
 set -uo pipefail
 
@@ -48,7 +55,7 @@ while [ $# -gt 0 ]; do
         --save) SAVE=$2; shift ;;
         --warmup) WARMUP=$2; shift ;;
         --measure) MEASURE=$2; shift ;;
-        -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; exit 0 ;;
         -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
         *) MATRIX=$1 ;;
     esac
@@ -70,6 +77,24 @@ pgrep -x openmw_vr >/dev/null && die "the game is running; quit it first"
 pgrep -x vrcompositor >/dev/null || die "SteamVR is not running"
 GAMEID=$(python3 "$TOOL" gameid "$(ls "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf | head -n 1)" "$LAUNCHER") \
     || die "Steam has no shortcut for $LAUNCHER"
+APPKEY=steam.app.$(python3 -c 'import sys; print(int(sys.argv[1]) >> 32)' "$GAMEID")   # SteamVR's name for the game
+
+# SteamVR's settings for the game (the matrix's fourth column). VR_WAS holds, for every key the matrix
+# touches, the value runs that do not name it get and the value put back at the end.
+declare -A VR_WAS=()
+vr_stock() { case $1 in preferredRefreshRate) echo 72 ;; resolutionOverride) echo 1728 ;; esac; }
+vr_get() { "$VRCMD" --settings-int "$APPKEY.$1" 2>/dev/null | tail -n 1 | sed -n 's/^.*=//p'; }
+vr_set() { "$VRCMD" --set-settings-int "$APPKEY.$1" "$2" >/dev/null 2>&1; }
+while IFS='|' read -r label _ _ vrs; do
+    case $(echo "$label" | xargs) in ''|\#*) continue ;; esac
+    for kv in $(echo "${vrs:-}" | tr ';' ' '); do
+        key=${kv%%=*}
+        [ -n "$(vr_stock "$key")" ] && [[ ${kv#*=} =~ ^[0-9]+$ ]] || die "matrix: '$kv' is not a SteamVR setting this script knows (preferredRefreshRate=<Hz>, resolutionOverride=<pixels>)"
+        [ -n "${VR_WAS[$key]:-}" ] && continue
+        VR_WAS[$key]=$(vr_get "$key")
+        [ -n "${VR_WAS[$key]}" ] || { VR_WAS[$key]=$(vr_stock "$key"); VR_NOTE="${VR_NOTE:-}$key was not set; it is left at ${VR_WAS[$key]}. "; }
+    done
+done <"$MATRIX"
 
 OUT=$ROOT/measurements/bench-$(date '+%F_%H%M%S')
 mkdir -p "$OUT"
@@ -81,6 +106,7 @@ restore() {
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     cp -p "$OUT/launcher.yours" "$LAUNCHER"
     [ -n "$STANDBY_WAS" ] && "$VRCMD" --set-settings-bool power.pauseCompositorOnStandby "$STANDBY_WAS" >/dev/null 2>&1
+    local key; for key in "${!VR_WAS[@]}"; do vr_set "$key" "${VR_WAS[$key]}"; done
 }
 trap restore EXIT
 trap 'exit 130' INT TERM
@@ -118,8 +144,9 @@ in_world() { grep -a -q -E 'Playing "music/(explore|battle)' "$LOG" 2>/dev/null;
 focused() { [ "$(last_state)" = FOCUSED ]; }
 
 n=0
-while IFS='|' read -r -u 3 label overrides envs; do
+while IFS='|' read -r -u 3 label overrides envs vrs; do
     label=$(echo "$label" | xargs); overrides=$(echo "${overrides:-}" | xargs); envs=$(echo "${envs:-}" | xargs)
+    vrs=$(echo "${vrs:-}" | tr ';' ' ' | xargs)
     case $label in ''|\#*) continue ;; esac
     n=$((n + 1))
     run=$OUT/$(printf '%02d' "$n")-$label
@@ -127,18 +154,28 @@ while IFS='|' read -r -u 3 label overrides envs; do
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     if [ -n "$overrides" ]; then python3 "$TOOL" settings "$CFG" "$overrides" || die "bad overrides for $label"; fi
     cp -p "$CFG" "$run/settings.cfg"
+    game=$GAME
+    for e in $envs; do case $e in game=*) game=${e#game=}; game=${game/#\~/$HOME} ;; esac; done
+    [ -x "$game/openmw_vr" ] || die "no openmw_vr in '$game' (run $label)"
+    { echo "$game"; head -n 3 "$game/BUILDINFO.txt" 2>/dev/null; } >"$run/game.txt"
     {
         echo '#!/bin/bash'
         echo "# Temporary launcher written by bench.sh; the original is restored when the bench ends."
         echo 'export OPENMW_DISABLE_CRASH_CATCHER=1'
         echo "export OPENMW_OSG_STATS_FILE='$run/frames.osgstats' OPENMW_OSG_STATS_LIST=times"
         [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
-        for e in $envs; do echo "export $e"; done
-        echo "exec '$GAME/openmw_vr' --load-savegame '$SAVE'"
+        for e in $envs; do case $e in game=*) ;; *) echo "export $e" ;; esac; done
+        echo "exec '$game/openmw_vr' --load-savegame '$SAVE'"
     } >"$LAUNCHER"
     : >"$LOG"   # so that nothing from the previous run is read as this one's
+    for key in "${!VR_WAS[@]}"; do
+        value=${VR_WAS[$key]}
+        for kv in $vrs; do [ "${kv%%=*}" = "$key" ] && value=${kv#*=}; done
+        vr_set "$key" "$value"
+        echo "$key=$(vr_get "$key")"
+    done >"$run/steamvr-settings.txt"
 
-    say "run $n/$runs: $label${overrides:+  [$overrides]}${envs:+  [$envs]}"
+    say "run $n/$runs: $label${overrides:+  [$overrides]}${envs:+  [$envs]}${vrs:+  [SteamVR: $vrs]}"
     (DISPLAY=${DISPLAY:-:0} steam "steam://rungameid/$GAMEID" </dev/null >/dev/null 2>&1 &)
     result=ok
     for ((i = 0; i < 60; i++)); do pgrep -x openmw_vr >/dev/null && break; sleep 1; done
@@ -160,7 +197,12 @@ while IFS='|' read -r -u 3 label overrides envs; do
         fi
         if [ "$result" = ok ]; then
             changes=$(grep -a -c "SessionStateChanged" "$LOG")
-            wait_for $((WARMUP + MEASURE)) false   # false: just wait, but stop early if the game dies
+            wait_for "$WARMUP" false   # false: just wait, but stop early if the game dies
+            # The CPU time each thread has used, before and after the measured part: what a frame costs,
+            # whatever rate SteamVR holds the game at.
+            python3 "$TOOL" snapshot "$(pgrep -x openmw_vr | head -n 1)" >"$run/threads.start" 2>/dev/null
+            wait_for "$MEASURE" false
+            python3 "$TOOL" snapshot "$(pgrep -x openmw_vr | head -n 1)" >"$run/threads.end" 2>/dev/null
             pgrep -x openmw_vr >/dev/null || result="the game ended by itself"
             [ "$(grep -a -c "SessionStateChanged" "$LOG")" = "$changes" ] || result="headset came off during the run"
         fi
@@ -186,3 +228,4 @@ trap - EXIT
 say "bench finished: $OUT"
 python3 "$TOOL" report "$OUT" --window "$MEASURE" | tee "$OUT/report.txt"
 grep -L -x ok "$OUT"/*/result.txt 2>/dev/null | while read -r f; do echo "note: $(basename "$(dirname "$f")"): $(cat "$f")"; done
+[ -z "${VR_NOTE:-}" ] || echo "note: SteamVR's settings for the game: $VR_NOTE"

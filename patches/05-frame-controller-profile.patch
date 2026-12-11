@@ -1,0 +1,464 @@
+Native Steam Frame controller support. OpenMW-VR has no bindings for the Frame, so SteamVR presents the
+controllers as emulated Oculus Touch: B, X and Y arrive as one button, three D-pad directions as another,
+the bumpers duplicate the triggers and the right Menu button does nothing.
+
+- Profile /interaction_profiles/valve/frame_controller_valve (extension
+  XR_VALVE_frame_controller_interaction) in the profile database, with every button of both controllers.
+- Default bindings for right- and left-handed play that follow OpenMW's gamepad defaults: A activates at
+  the pointer, B inventory/back, X weapon, Y spell, Menu the game menu, View the VR menu (hold: recenter),
+  bumpers the quick-key radial and the journal, D-pad quick keys 1-4. The trigger also clicks at the
+  pointer. The left-handed table is the right-handed one mirrored as SteamVR mirrors this controller.
+- A binding holds one input per controller, so "also on the trigger" and "radial menu on a short press"
+  are bindings of their own that fire the same trigger (regAlso); they also work at the main menu.
+- The game menu, quick keys and quick save/load are engine actions with no script handler; they become
+  bindable VR triggers through one new call, vr._executeAction, which runs the action at the next input
+  update (regEngine).
+- Saved bindings hold the defaults of the controllers known when they were first saved. Bindings saved
+  by an earlier build get the defaults of a controller profile they have no entry for, instead of
+  coming up unbound.
+- The stick dead zone (was fixed at 20%) is a setting.
+
+The profile entry and the idea of binding the Frame natively follow astromaddie's fork
+(github.com/astromaddie/openmw-vr-steam-frame, patch 04, commit c5fa9a4); the layout, the bumpers and
+the generic action call are new here.
+
+diff --git a/apps/openmw/mwlua/vrbindings.cpp b/apps/openmw/mwlua/vrbindings.cpp
+index 2e229ba..a9fd5f5 100644
+--- a/apps/openmw/mwlua/vrbindings.cpp
++++ b/apps/openmw/mwlua/vrbindings.cpp
+@@ -218,6 +218,9 @@ namespace MWLua
+                   //});
+               };
+ 
++        api["_executeAction"] = [&inputManager = MWVR::VRInputManager::instance()](
++                                    int action) { inputManager.executeActionDelayed(action); };
++
+         api["_recenterXY"] = []() { VR::recenterXY(); };
+         api["_recenterZ"] = []() { VR::recenterZ(); };
+ 
+diff --git a/apps/openmw/mwvr/vrinputmanager.cpp b/apps/openmw/mwvr/vrinputmanager.cpp
+index bd394a6..9d4f444 100644
+--- a/apps/openmw/mwvr/vrinputmanager.cpp
++++ b/apps/openmw/mwvr/vrinputmanager.cpp
+@@ -233,6 +233,11 @@ namespace MWVR
+         mDelayedPointerActivateInjectMouseClickIfApplicable = injectMouseClickIfApplicable;
+     }
+ 
++    void VRInputManager::executeActionDelayed(int action)
++    {
++        mDelayedActions.push_back(action);
++    }
++
+     static VRInputManager* sInputManager;
+ 
+     VRInputManager::VRInputManager(SDL_Window* window, osg::ref_ptr<osgViewer::Viewer> viewer,
+@@ -273,6 +278,14 @@ namespace MWVR
+             mDelayedPointerActivate = false;
+             pointerActivate(mDelayedPointerActivateInjectMouseClickIfApplicable);
+         }
++        if (!mDelayedActions.empty())
++        {
++            // Taken out first: running an action may queue another.
++            std::vector<int> actions;
++            actions.swap(mDelayedActions);
++            for (int action : actions)
++                executeAction(action);
++        }
+ 
+         updateVRPointer(disableControls);
+ 
+diff --git a/apps/openmw/mwvr/vrinputmanager.hpp b/apps/openmw/mwvr/vrinputmanager.hpp
+index 29222cf..107e3a1 100644
+--- a/apps/openmw/mwvr/vrinputmanager.hpp
++++ b/apps/openmw/mwvr/vrinputmanager.hpp
+@@ -68,6 +68,10 @@ namespace MWVR
+         void pointerActivate(bool injectMouseClickIfApplicable);
+         void pointerActivateDelayed(bool injectMouseClickIfApplicable);
+ 
++        //! Run an engine input action (MWInput::Actions) at the next input update. Lua uses this: an
++        //! action may open or close a GUI mode, which must not happen inside a Lua handler.
++        void executeActionDelayed(int action);
++
+         MWWorld::Ptr getPointerTarget() const;
+ 
+         void setScrollSpeed(float speed);
+@@ -95,6 +99,7 @@ namespace MWVR
+         bool mPointerRight = true;
+         bool mDelayedPointerActivate = false;
+         bool mDelayedPointerActivateInjectMouseClickIfApplicable = false;
++        std::vector<int> mDelayedActions;
+         float mDt = 0.f;
+         float mScrollSpeed = 0.f;
+         float mScrollPoints = 0.f;
+diff --git a/files/data/l10n/OMWVRInput/en.yaml b/files/data/l10n/OMWVRInput/en.yaml
+index 5c88125..b25bf4f 100644
+--- a/files/data/l10n/OMWVRInput/en.yaml
++++ b/files/data/l10n/OMWVRInput/en.yaml
+@@ -130,3 +130,47 @@ AlwaysRun_Alias_SettingDescription: |
+ AutoMove_Alias_SettingName: "Auto Move"
+ AutoMove_Alias_SettingDescription: |
+     Causes the character to move directly forward without the need for movement inputs.
++
++StickDeadzone: "Stick Dead Zone"
++StickDeadzoneDescription: |
++    How far a stick or analog trigger must move before it registers, as a fraction of its travel (0 to 0.6).
++
++PointerActivateAlt_SettingName: "3D Pointer Click (second input)"
++PointerActivateAlt_SettingDescription: |
++    A second input for the 3D pointer click, so that both a button and the trigger can click.
++
++RadialMenuPress_SettingName: "RadialMenu (short press)"
++RadialMenuPress_SettingDescription: |
++    Opens the radial menu with access to the assigned quick key items on a short press.
++
++Journal_Alias_SettingName: "Journal"
++Journal_Alias_SettingDescription: |
++    Opens the journal
++
++GameMenu_Engine_SettingName: "Game Menu"
++GameMenu_Engine_SettingDescription: |
++    Opens the game menu (save, load, options), or closes the menu that is open.
++
++QuickKey1_Engine_SettingName: "Quick Key 1"
++QuickKey1_Engine_SettingDescription: |
++    Uses the item or spell assigned to quick key 1.
++
++QuickKey2_Engine_SettingName: "Quick Key 2"
++QuickKey2_Engine_SettingDescription: |
++    Uses the item or spell assigned to quick key 2.
++
++QuickKey3_Engine_SettingName: "Quick Key 3"
++QuickKey3_Engine_SettingDescription: |
++    Uses the item or spell assigned to quick key 3.
++
++QuickKey4_Engine_SettingName: "Quick Key 4"
++QuickKey4_Engine_SettingDescription: |
++    Uses the item or spell assigned to quick key 4.
++
++QuickSave_Engine_SettingName: "Quick Save"
++QuickSave_Engine_SettingDescription: |
++    Saves the game to the quick save slot.
++
++QuickLoad_Engine_SettingName: "Quick Load"
++QuickLoad_Engine_SettingDescription: |
++    Loads the most recent quick save.
+diff --git a/files/data/scripts/omw/vr/inputs/common.lua b/files/data/scripts/omw/vr/inputs/common.lua
+index 0667f96..070e315 100644
+--- a/files/data/scripts/omw/vr/inputs/common.lua
++++ b/files/data/scripts/omw/vr/inputs/common.lua
+@@ -8,6 +8,8 @@ local core = require('openmw.core')
+ local async = require('openmw.async')
+ 
+ local alias = {}
++-- VR triggers that stand for an engine input action (input.ACTION) with no script-side handler.
++local engineActions = {}
+ 
+ local controllers = {
+     LEFT_HAND = '/user/hand/left',
+@@ -15,6 +17,15 @@ local controllers = {
+ }
+ 
+ local interactionNames = {
++    ['/user/hand/left/input/dpad_up/click'] = 'Left D-pad Up',
++    ['/user/hand/left/input/dpad_down/click'] = 'Left D-pad Down',
++    ['/user/hand/left/input/dpad_left/click'] = 'Left D-pad Left',
++    ['/user/hand/left/input/dpad_right/click'] = 'Left D-pad Right',
++    ['/user/hand/left/input/view/click'] = 'Left View Click',
++    ['/user/hand/left/input/bumper/click'] = 'Left Bumper Click',
++    ['/user/hand/right/input/bumper/click'] = 'Right Bumper Click',
++    ['/user/hand/right/input/x/click'] = 'Right X Click',
++    ['/user/hand/right/input/y/click'] = 'Right Y Click',
+     ['/user/hand/left/input/a/click'] = 'Left A Click',
+     ['/user/hand/left/input/a/touch'] = 'Left A Touch',
+     ['/user/hand/left/input/b/click'] = 'Left B Click',
+@@ -143,15 +154,17 @@ local function registerInputAction(path, type, func)
+     }
+ end
+ 
++-- Inner dead zone of sticks and analog triggers, as a fraction of full travel. The 'StickDeadzone'
++-- setting replaces this default once the settings section exists (see updateStickDeadzone below).
++local stickDeadzone = 0.2
+ local function deadzone(v)
+-    -- TODO: Configurable deadzone
+-    -- for now use a deadzone of 20% off both ends
+-    if (not v) or (math.abs(v) < 0.2) then
++    if (not v) or (math.abs(v) < stickDeadzone) then
+         return 0
+     end
+     local absv = math.abs(v)
+     local sign = (v > 0) and 1 or -1
+-    return sign * math.min(1, (absv - 0.2) / 0.6)
++    -- Full output is reached at 80% of travel, whatever the dead zone.
++    return sign * math.min(1, (absv - stickDeadzone) / (0.8 - stickDeadzone))
+ end
+ 
+ -- Register an action for every input
+@@ -242,6 +255,17 @@ local l10nKey = settingsPageKey
+ local controlsGroupKey = settingsPageKey..'Controls'
+ local controlsSection = storage.playerSection(controlsGroupKey)
+ 
++local function updateStickDeadzone()
++    -- The value is absent until the settings group has been registered once.
++    local value = controlsSection:get('StickDeadzone')
++    if type(value) ~= 'number' or value ~= value then
++        value = 0.2
++    end
++    stickDeadzone = math.max(0, math.min(0.6, value))
++end
++updateStickDeadzone()
++controlsSection:subscribe(async:callback(updateStickDeadzone))
++
+ -- userBinding and binding are separate groups because bindingSection is the section
+ -- used by the bindings renderer and doens't correspond to any entres in the settings page,
+ -- while userBindingsGroup is where we register the settings that appear on the page.
+@@ -406,6 +430,8 @@ local function tryManualTriggers(path)
+     local once = {}
+ 
+     for id, key in pairs(activeTriggerBindings[path] or {}) do
++        -- A second input for a trigger (see regAlso) is bound under its own key.
++        key = alias[key] or key
+         local t = manualTriggerCallbacks[key]
+         if t and not once[key] then
+             for _, v in ipairs(t) do
+@@ -594,6 +620,33 @@ local function registerTriggers()
+     reg('MenuBack', ActionSetTemplates.MenuOnly)
+     reg('RadialMenu', ActionSetTemplates.NotMenu, false, true)
+ 
++    -- A binding holds one input per controller. A second default input on the same hand is therefore a
++    -- binding of its own that fires the same trigger.
++    local regAlso = function(key2, key, actionSets, long)
++        alias[key2] = key
++        regTrigger(key2)
++        bindSetting(key2, actionSets, 'trigger', getDefaultBindings(key2..'_VR'), false, long)
++    end
++    -- The pointer click on the trigger as well as on a button, as VR menus conventionally have it.
++    regAlso('PointerActivateAlt', 'PointerActivate', ActionSetTemplates.Interaction)
++    -- The radial menu on a short press, for controllers with a button to give it.
++    regAlso('RadialMenuPress', 'RadialMenu', ActionSetTemplates.NotMenu)
++
++    -- Engine actions that no script handles (the game menu, quick keys, quick save and load). Each gets
++    -- a trigger of its own, and player.lua asks the engine to run the action when it fires.
++    local regEngine = function(key, actionSets)
++        local key2 = key..'_Engine'
++        engineActions[key2] = input.ACTION[key]
++        regTrigger(key2)
++        bindSetting(key2, actionSets, 'trigger', getDefaultBindings(key..'_VR'), false)
++    end
++    regEngine('GameMenu', ActionSetTemplates.Always)
++    for i = 1, 4 do
++        regEngine('QuickKey'..i, ActionSetTemplates.NotMenu)
++    end
++    regEngine('QuickSave', ActionSetTemplates.NotMenu)
++    regEngine('QuickLoad', ActionSetTemplates.NotMenu)
++
+ 
+     -- Existing triggers.
+     -- The intent was to only add the bindings for these existing triggers.
+@@ -611,6 +664,7 @@ local function registerTriggers()
+     regExisting('AlwaysRun', ActionSetTemplates.NotMenu)
+     regExisting('AutoMove', ActionSetTemplates.NotMenu)
+     regExisting('Jump', ActionSetTemplates.NotMenu)
++    regExisting('Journal', ActionSetTemplates.NotMenu)
+ end
+ 
+ local function registerActions()
+@@ -738,6 +792,7 @@ local function registerSettingsGroup()
+             boolSetting('SmoothTurn', false),
+             floatSetting('SnapTurnRate', 30),
+             floatSetting('SmoothTurnSensitivity', 2.0),
++            floatSetting('StickDeadzone', 0.2),
+             boolSetting('PhysicalSneak', false),
+             boolSetting('PhysicalSneakMessage', false),
+             floatSetting('PhysicalSneakOffset', 25),
+@@ -963,4 +1018,5 @@ return {
+     getActiveActionBindings = getActiveActionBindings,
+     getActiveTriggerBindings = getActiveTriggerBindings,
+     parseSettingsForInputBindings = parseSettingsForInputBindings,
++    engineActions = engineActions,
+ }
+diff --git a/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua b/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
+index 0267ffb..0b073ae 100644
+--- a/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
++++ b/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
+@@ -252,6 +252,44 @@ return {
+                 ['MenuScrollDown_VR'] = '/user/hand/left/input/thumbstick/down', 
+             },
+         },
++        -- Steam Frame, left-handed: the right-handed layout mirrored the way SteamVR mirrors this
++        -- controller (D-pad down/right/left/up for A/B/X/Y, View for Menu).
++        ['/interaction_profiles/valve/frame_controller_valve'] = {
++            ['/user/hand/right'] = {
++                ['MoveLeft_VR'] = '/user/hand/right/input/thumbstick/left',
++                ['MoveRight_VR'] = '/user/hand/right/input/thumbstick/right',
++                ['MoveForward_VR'] = '/user/hand/right/input/thumbstick/up',
++                ['MoveBackward_VR'] = '/user/hand/right/input/thumbstick/down',
++                ['ToggleSneak_VR'] = '/user/hand/right/input/thumbstick/click',
++                ['Jump_VR'] = '/user/hand/right/input/trigger/value',
++                ['Sneak_VR'] = '/user/hand/right/input/squeeze/value',
++                ['Journal_VR'] = '/user/hand/right/input/bumper/click',
++                ['QuickKey1_VR'] = '/user/hand/right/input/y/click',
++                ['QuickKey2_VR'] = '/user/hand/right/input/b/click',
++                ['QuickKey3_VR'] = '/user/hand/right/input/a/click',
++                ['QuickKey4_VR'] = '/user/hand/right/input/x/click',
++                ['MetaMenu_VR'] = '/user/hand/right/input/menu/click',
++                ['MenuBack_VR'] = '/user/hand/right/input/menu/click',
++                ['Recenter_VR'] = '/user/hand/right/input/menu/click',
++            },
++            ['/user/hand/left'] = {
++                ['LookLeft_VR'] = '/user/hand/left/input/thumbstick/left',
++                ['LookRight_VR'] = '/user/hand/left/input/thumbstick/right',
++                ['MenuScrollUp_VR'] = '/user/hand/left/input/thumbstick/up',
++                ['MenuScrollDown_VR'] = '/user/hand/left/input/thumbstick/down',
++                ['AlwaysRun_VR'] = '/user/hand/left/input/thumbstick/click',
++                ['Use_VR'] = '/user/hand/left/input/trigger/value',
++                ['PointerActivateAlt_VR'] = '/user/hand/left/input/trigger/value',
++                ['PointerRight_VR'] = '/user/hand/left/input/squeeze/value',
++                ['PointerActivate_VR'] = '/user/hand/left/input/dpad_down/click',
++                ['Inventory_VR'] = '/user/hand/left/input/dpad_right/click',
++                ['MenuBack_VR'] = '/user/hand/left/input/dpad_right/click',
++                ['ToggleWeapon_VR'] = '/user/hand/left/input/dpad_left/click',
++                ['ToggleSpell_VR'] = '/user/hand/left/input/dpad_up/click',
++                ['RadialMenuPress_VR'] = '/user/hand/left/input/bumper/click',
++                ['GameMenu_VR'] = '/user/hand/left/input/view/click',
++            },
++        },
+     },
+     -- In case of profiles that have no defaults, we can insert fallbacks here using typically available paths
+     FallBack = {
+diff --git a/files/data/scripts/omw/vr/inputs/defaultBindingsRightHanded.lua b/files/data/scripts/omw/vr/inputs/defaultBindingsRightHanded.lua
+index 2e3aaac..e42cd75 100644
+--- a/files/data/scripts/omw/vr/inputs/defaultBindingsRightHanded.lua
++++ b/files/data/scripts/omw/vr/inputs/defaultBindingsRightHanded.lua
+@@ -251,6 +251,45 @@ return {
+                 ['MenuLeft_VR'] = '/user/hand/left/input/thumbstick/right',
+             },
+         },
++        -- Steam Frame. The buttons follow OpenMW's gamepad defaults (A activate, B inventory, X weapon,
++        -- Y spell, Menu the game menu), so the labels printed on the controllers mean what they say.
++        -- The trigger doubles as the pointer click; the D-pad holds quick keys 1-4 (up, right, down, left).
++        ['/interaction_profiles/valve/frame_controller_valve'] = {
++            ['/user/hand/right'] = {
++                ['LookLeft_VR'] = '/user/hand/right/input/thumbstick/left',
++                ['LookRight_VR'] = '/user/hand/right/input/thumbstick/right',
++                ['MenuScrollUp_VR'] = '/user/hand/right/input/thumbstick/up',
++                ['MenuScrollDown_VR'] = '/user/hand/right/input/thumbstick/down',
++                ['AlwaysRun_VR'] = '/user/hand/right/input/thumbstick/click',
++                ['Use_VR'] = '/user/hand/right/input/trigger/value',
++                ['PointerActivateAlt_VR'] = '/user/hand/right/input/trigger/value',
++                ['PointerRight_VR'] = '/user/hand/right/input/squeeze/value',
++                ['PointerActivate_VR'] = '/user/hand/right/input/a/click',
++                ['Inventory_VR'] = '/user/hand/right/input/b/click',
++                ['MenuBack_VR'] = '/user/hand/right/input/b/click',
++                ['ToggleWeapon_VR'] = '/user/hand/right/input/x/click',
++                ['ToggleSpell_VR'] = '/user/hand/right/input/y/click',
++                ['RadialMenuPress_VR'] = '/user/hand/right/input/bumper/click',
++                ['GameMenu_VR'] = '/user/hand/right/input/menu/click',
++            },
++            ['/user/hand/left'] = {
++                ['MoveLeft_VR'] = '/user/hand/left/input/thumbstick/left',
++                ['MoveRight_VR'] = '/user/hand/left/input/thumbstick/right',
++                ['MoveForward_VR'] = '/user/hand/left/input/thumbstick/up',
++                ['MoveBackward_VR'] = '/user/hand/left/input/thumbstick/down',
++                ['ToggleSneak_VR'] = '/user/hand/left/input/thumbstick/click',
++                ['Jump_VR'] = '/user/hand/left/input/trigger/value',
++                ['Sneak_VR'] = '/user/hand/left/input/squeeze/value',
++                ['Journal_VR'] = '/user/hand/left/input/bumper/click',
++                ['QuickKey1_VR'] = '/user/hand/left/input/dpad_up/click',
++                ['QuickKey2_VR'] = '/user/hand/left/input/dpad_right/click',
++                ['QuickKey3_VR'] = '/user/hand/left/input/dpad_down/click',
++                ['QuickKey4_VR'] = '/user/hand/left/input/dpad_left/click',
++                ['MetaMenu_VR'] = '/user/hand/left/input/view/click',
++                ['MenuBack_VR'] = '/user/hand/left/input/view/click',
++                ['Recenter_VR'] = '/user/hand/left/input/view/click',
++            },
++        },
+     },
+     -- In case of profiles that have no defaults, we can insert fallbacks here using typically available paths
+     FallBack = {
+diff --git a/files/data/scripts/omw/vr/inputs/player.lua b/files/data/scripts/omw/vr/inputs/player.lua
+index 02cdb26..40766eb 100644
+--- a/files/data/scripts/omw/vr/inputs/player.lua
++++ b/files/data/scripts/omw/vr/inputs/player.lua
+@@ -135,6 +135,13 @@ input.registerTriggerHandler('RadialMenu', async:callback(function()
+     end
+ end))
+ 
++-- Engine actions bound through the VR bindings (regEngine in common.lua).
++for trigger, action in pairs(common.engineActions) do
++    input.registerTriggerHandler(trigger, async:callback(function()
++        vr._executeAction(action)
++    end))
++end
++
+ input.registerActionHandler('SnapTurnLeft', async:callback(function(v) 
+     if v and not smoothTurn then
+         self.controls.yawChange = -snapTurnRate
+diff --git a/files/data/scripts/omw/vr/inputs/settingsrenderer.lua b/files/data/scripts/omw/vr/inputs/settingsrenderer.lua
+index ab91eb0..2278caa 100644
+--- a/files/data/scripts/omw/vr/inputs/settingsrenderer.lua
++++ b/files/data/scripts/omw/vr/inputs/settingsrenderer.lua
+@@ -154,6 +154,23 @@ I.Settings.registerRenderer('inputBindingVR', function(value, set, arg)
+         end
+         bindingSection:set(value.id, binding)
+         print(tostring(value.id)..': set to defaults')
++    elseif binding and value.paths then
++        -- A saved binding holds the defaults of every controller known when it was first saved. A
++        -- controller added to the defaults since then has no entry in it at all, and would come up
++        -- with nothing bound; give it its defaults. A profile the player has edited keeps its entry
++        -- (even an emptied one) and is left as they set it.
++        binding.paths = binding.paths or {}
++        local added = false
++        for profile, controllers in pairs(value.paths) do
++            if binding.paths[profile] == nil then
++                binding.paths[profile] = controllers
++                added = true
++            end
++        end
++        if added then
++            bindingSection:set(value.id, binding)
++            print(tostring(value.id)..': added defaults for new controller profiles')
++        end
+     end
+     local label = bindingLabel(recording and recording.value.id == value.id, binding, value.id)
+     local recorder = async:callback(function()
+diff --git a/files/openxrinteractionprofiles.xml b/files/openxrinteractionprofiles.xml
+index e1aa178..8e7e34d 100644
+--- a/files/openxrinteractionprofiles.xml
++++ b/files/openxrinteractionprofiles.xml
+@@ -485,4 +485,36 @@
+ 			</Controller>
+ 		</InteractionsMap>
+ 	</Entry>
++	<Entry>
++		<InteractionProfiles>
++			<InteractionProfile path="/interaction_profiles/valve/frame_controller_valve" requiredExtension="XR_VALVE_frame_controller_interaction" />
++		</InteractionProfiles>
++		<InteractionsMap>
++			<Controller path="/user/hand/*">
++				<Interaction type="POSE" path="/input/grip/pose" />
++				<Interaction type="POSE" path="/input/aim/pose" />
++				<Interaction type="FLOAT" path="/input/squeeze/value" />
++				<Interaction type="FLOAT" path="/input/trigger/value" />
++				<Interaction type="AXIS" path="/input/thumbstick/x" />
++				<Interaction type="AXIS" path="/input/thumbstick/y" />
++				<Interaction type="BOOLEAN" path="/input/thumbstick/click" />
++				<Interaction type="BOOLEAN" path="/input/bumper/click" />
++				<Interaction type="FLOAT" path="/output/haptic" />
++			</Controller>
++			<Controller path="/user/hand/left">
++				<Interaction type="BOOLEAN" path="/input/dpad_up/click" />
++				<Interaction type="BOOLEAN" path="/input/dpad_down/click" />
++				<Interaction type="BOOLEAN" path="/input/dpad_left/click" />
++				<Interaction type="BOOLEAN" path="/input/dpad_right/click" />
++				<Interaction type="BOOLEAN" path="/input/view/click" />
++			</Controller>
++			<Controller path="/user/hand/right">
++				<Interaction type="BOOLEAN" path="/input/a/click" />
++				<Interaction type="BOOLEAN" path="/input/b/click" />
++				<Interaction type="BOOLEAN" path="/input/x/click" />
++				<Interaction type="BOOLEAN" path="/input/y/click" />
++				<Interaction type="BOOLEAN" path="/input/menu/click" />
++			</Controller>
++		</InteractionsMap>
++	</Entry>
+ </InteractionProfileDatabase>

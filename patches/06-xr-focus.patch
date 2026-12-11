@@ -5,13 +5,15 @@ dashboard.
 
 - Input: when the session is not focused, held input values are cleared, presses under way are dropped
   and the scripts' input callbacks are not called (vr.isFocused() is new for the scripts).
-- Game time and sound pause while the session is not focused and resume with it.
+- Game time and sound pause while the session is not focused and resume with it. Starting a new game or
+  loading a save clears the engine's pause tags; if the session is still unfocused then, the pause is put
+  back. Each pause and resume is logged.
 
 Ported from astromaddie's fork (github.com/astromaddie/openmw-vr-steam-frame, patches 04 and 06,
 commit c5fa9a4), without its diagnostics mode and its View-button special cases.
 
 diff --git a/apps/openmw/engine.cpp b/apps/openmw/engine.cpp
-index 43405c4..debf957 100644
+index 43405c4..9f641e0 100644
 --- a/apps/openmw/engine.cpp
 +++ b/apps/openmw/engine.cpp
 @@ -104,6 +104,8 @@
@@ -23,14 +25,26 @@ index 43405c4..debf957 100644
      void checkSDLError(int ret)
      {
          if (ret != 0)
-@@ -236,6 +238,27 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
+@@ -236,6 +238,39 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
              mInputManager->update(frametime, false);
          }
  
 +        // Pause game time and sound while the XR session has no input focus.
 +        const auto focusPauseTransition
 +            = mXrFocusPause.update(static_cast<bool>(mXrSession), mXrSession && mXrSession->shouldReadInput());
-+        if (focusPauseTransition != MWVR::FocusPauseController::Transition::None)
++        if (focusPauseTransition == MWVR::FocusPauseController::Transition::None)
++        {
++            // Starting a new game or loading a save clears every pause tag. If that happened while the
++            // session had no focus (the headset came off during the loading screen), pause again.
++            MWWorld::DateTimeManager& timeManager = *mWorld->getTimeManager();
++            if (mXrFocusPause.isPaused() && timeManager.getPausedTags().count(XRFocusPauseTag) == 0)
++            {
++                Log(Debug::Info) << "XR session still has no input focus: pausing game time again";
++                timeManager.pause(XRFocusPauseTag);
++                timeManager.updateIsPaused();
++            }
++        }
++        else
 +        {
 +            MWWorld::DateTimeManager& timeManager = *mWorld->getTimeManager();
 +            if (focusPauseTransition == MWVR::FocusPauseController::Transition::Pause)
@@ -271,10 +285,10 @@ index 8c28787..9032bcc 100644
          std::array<Stereo::View, 2> locateViews(int64_t predictedDisplayTime, VR::Space& reference) override;
  
 diff --git a/files/data/scripts/omw/vr/inputs/common.lua b/files/data/scripts/omw/vr/inputs/common.lua
-index 070e315..4bf74a3 100644
+index bbb42f2..6d68e2c 100644
 --- a/files/data/scripts/omw/vr/inputs/common.lua
 +++ b/files/data/scripts/omw/vr/inputs/common.lua
-@@ -876,9 +876,15 @@ local function tryTriggers(path, long)
+@@ -886,9 +886,15 @@ local function tryTriggers(path, long)
  end
  
  local function inputChangedBoolean(path, action, value)
@@ -291,7 +305,7 @@ index 070e315..4bf74a3 100644
      else
          if inputHoldTime[path] ~= nil and inputHoldTime[path] < longPressTime then
              tryTriggers(path, false)
-@@ -886,12 +892,18 @@ local function inputChangedBoolean(path, action, value)
+@@ -896,12 +902,18 @@ local function inputChangedBoolean(path, action, value)
          end
      end
  
@@ -311,7 +325,7 @@ index 070e315..4bf74a3 100644
      for path, action in pairs(inputActions) do
          local prevBoolean = action.valueBoolean
          value = action.func()
-@@ -910,6 +922,11 @@ local function updateInputs(dt)
+@@ -920,6 +932,11 @@ local function updateInputs(dt)
              inputChangedBoolean(path, action, action.valueBoolean)
          end
      end

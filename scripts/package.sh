@@ -43,13 +43,16 @@ if ldd "$OUT/openmw_vr" | grep -E "libav|libsw" | grep -v -F "$OUT/lib/" | grep 
     exit 1
 fi
 cp "$REPO_DIR/scripts/setup.sh" "$OUT/"
-cp "$REPO_DIR/docs/RELEASE-README.md" "$OUT/README.md"
+# The README's commands name this release exactly: a wildcard would match two releases unpacked side by
+# side, which is how its own update instructions leave things.
+sed "s/openmw-vr-steam-frame-\*-aarch64/$NAME/g" "$REPO_DIR/docs/RELEASE-README.md" >"$OUT/README.md"
 cp "$REPO_DIR/docs/CONTROLS.md" "$OUT/"
 # The release's source is the upstream tag plus these patches (GPL-3.0).
 cp -r "$REPO_DIR/patches" "$OUT/"
 
-# Licenses of OpenMW and of everything linked into the binaries statically. Libraries that come from
-# SteamOS (FFmpeg, ICU, LuaJIT, SDL2, OpenAL, SQLite, ...) aren't shipped.
+# Licenses of OpenMW, of everything linked into the binaries statically (ICU among them) and of the
+# FFmpeg libraries shipped in lib/. Libraries that come from SteamOS (LuaJIT, SDL2, OpenAL, SQLite, ...)
+# aren't shipped.
 lic() { cp "$2" "$OUT/licenses/$1"; }
 lic OpenMW-GPL-3.0.txt "$SRC/LICENSE"
 lic OpenSceneGraph-OSGPL.txt "$BUILD/extern/fetched/osg/LICENSE.txt"

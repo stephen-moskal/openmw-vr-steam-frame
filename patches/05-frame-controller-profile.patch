@@ -296,10 +296,10 @@ index 0667f96..bbb42f2 100644
 +    defaultBindingPaths = defaultBindingPaths,
  }
 diff --git a/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua b/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
-index 0267ffb..0b073ae 100644
+index 0267ffb..7ae67a1 100644
 --- a/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
 +++ b/files/data/scripts/omw/vr/inputs/defaultBindingsLeftHanded.lua
-@@ -252,6 +252,44 @@ return {
+@@ -252,6 +252,46 @@ return {
                  ['MenuScrollDown_VR'] = '/user/hand/left/input/thumbstick/down', 
              },
          },
@@ -331,7 +331,9 @@ index 0267ffb..0b073ae 100644
 +                ['AlwaysRun_VR'] = '/user/hand/left/input/thumbstick/click',
 +                ['Use_VR'] = '/user/hand/left/input/trigger/value',
 +                ['PointerActivateAlt_VR'] = '/user/hand/left/input/trigger/value',
-+                ['PointerRight_VR'] = '/user/hand/left/input/squeeze/value',
++                -- The pointer of the left hand: asked for as the right pointer, the ray would come out of the
++                -- right controller (pickByHandedness in apps/openmw/mwvr/vrutil.hpp).
++                ['PointerLeft_VR'] = '/user/hand/left/input/squeeze/value',
 +                ['PointerActivate_VR'] = '/user/hand/left/input/dpad_down/click',
 +                ['Inventory_VR'] = '/user/hand/left/input/dpad_right/click',
 +                ['MenuBack_VR'] = '/user/hand/left/input/dpad_right/click',
@@ -395,17 +397,24 @@ index 2e3aaac..e42cd75 100644
      -- In case of profiles that have no defaults, we can insert fallbacks here using typically available paths
      FallBack = {
 diff --git a/files/data/scripts/omw/vr/inputs/player.lua b/files/data/scripts/omw/vr/inputs/player.lua
-index 02cdb26..40766eb 100644
+index 02cdb26..01be3a3 100644
 --- a/files/data/scripts/omw/vr/inputs/player.lua
 +++ b/files/data/scripts/omw/vr/inputs/player.lua
-@@ -135,6 +135,13 @@ input.registerTriggerHandler('RadialMenu', async:callback(function()
+@@ -135,6 +135,20 @@ input.registerTriggerHandler('RadialMenu', async:callback(function()
      end
  end))
  
 +-- Engine actions bound through the VR bindings (regEngine in common.lua).
 +for trigger, action in pairs(common.engineActions) do
 +    input.registerTriggerHandler(trigger, async:callback(function()
-+        vr._executeAction(action)
++        if action == input.ACTION.GameMenu and not I.UI.getMode() then
++            -- With no menu open, the engine's own handler for this action opens the VR menu (the one
++            -- MetaMenu opens). This binding is for the game menu itself: save, load, options, quit.
++            I.UI.addMode(I.UI.MODE.MainMenu)
++        else
++            -- With a menu open the engine action closes it.
++            vr._executeAction(action)
++        end
 +    end))
 +end
 +

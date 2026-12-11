@@ -40,7 +40,9 @@ systemd-run --user --collect --unit=openmw-vr-build -p Nice=19 -p MemoryHigh=6G 
 - Watch it with `tail -f ~/openmw-vr/logs/build.log`. `~/openmw-vr/logs/status` reads `RUNNING`, then `OK`
   or `FAILED <exit code>`.
 - The script is resumable: run it again after a failure or an interruption and it skips finished steps,
-  re-applies only missing patches and lets Ninja continue where it stopped.
+  brings the source in line with the patches if they changed and lets Ninja continue where it stopped.
+- A source build made by release 1.0 can be rebuilt in place: run the new `build.sh` in the same `ROOT`.
+  It builds the private FFmpeg, re-points the build at it and recompiles what depends on it.
 - Overrides: `JOBS=<n>` sets the number of parallel compile jobs (default 4; 6 is faster when nothing else
   is running, fewer if a compiler gets `Killed`), `ROOT=<dir>` builds somewhere other than `~/openmw-vr`,
   and `REF=<tag>` builds a different OpenMW-VR tag.
@@ -54,7 +56,7 @@ Pass overrides to `systemd-run` with `-E`, for example `-E JOBS=4`.
 | Boost 1.83.0 | SteamOS ships Boost's runtime libraries but no headers or CMake files. OpenMW needs `program_options` and `iostreams`, so they're built as static libraries into `~/openmw-vr/deps`. Only `stream.hpp` is used from iostreams, so it's built without compression filters. |
 | FFmpeg 7.1.6 | A small private FFmpeg, as shared libraries in `~/openmw-vr/deps/lib`: the formats Morrowind and common mods play (Bink, MP3, WAV, Ogg Vorbis, Opus, FLAC and a few video codecs), no external codec libraries, LGPL. The download is checked against a pinned SHA-256. See [Why FFmpeg and ICU are not SteamOS's](#why-ffmpeg-and-icu-are-not-steamoss). |
 | Source | Shallow clone of the **`openmw-vr-0.51-rc1`** tag from `https://gitlab.com/madsbuvi/openmw` into `~/openmw-vr/src`. Not the `openmw-vr` branch: see [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md#which-openmw-vr-source-to-build). |
-| Patches | Applies each file in [`patches/`](../patches) unless it's already applied. |
+| Patches | Applies the files in [`patches/`](../patches), in order, to a pristine copy of the tag and makes the checkout match it. This happens only when the tag or the patches differ from last time, and only files whose content changed are rewritten, so a changed patch costs a short rebuild. |
 | Configure | CMake with Ninja, `Release`. OpenMW's options are set to download and statically link the libraries SteamOS doesn't have (table below). The launcher, editor and wizard (Qt tools) aren't built. |
 | Build | `cmake --build -- -k 0`: Ninja keeps compiling past a failure so one run shows every broken file. |
 

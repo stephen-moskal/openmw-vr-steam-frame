@@ -28,7 +28,8 @@ points. The buttons do the rest:
 | Menu (right) | The game menu: save, load, options, quit |
 
 To open a door or pick something up, hold the right grip to bring out the pointer, aim, and press A or
-pull the trigger. While the pointer is out the trigger does not attack.
+pull the trigger. While the pointer is out the trigger does not attack. Let go of the trigger before the
+grip: if the grip goes first with a weapon or spell readied, the held trigger counts as an attack.
 
 ## In menus
 

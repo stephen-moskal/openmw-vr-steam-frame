@@ -120,8 +120,10 @@ fi
 #     update (74 -> 78 stranded the 1.0 release) can't break the binary.
 #   CMAKE_BUILD_RPATH: a packaged release finds its FFmpeg in lib/ next to the binaries; in the build
 #     tree that directory doesn't exist and the loader falls through to $DEPS/lib, which CMake adds.
+#   -U 'FFmpeg_*': forget where FFmpeg was found last time. A build tree made by release 1.0 has SteamOS's
+#     FFmpeg in its cache, and CMake does not look again for what it has cached.
 step "Configure"
-cmake -S "$SRC" -B "$BUILD" -G Ninja \
+cmake -S "$SRC" -B "$BUILD" -G Ninja -U 'FFmpeg_*' \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_CXX_FLAGS="-include cstdint" \

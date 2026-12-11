@@ -49,7 +49,7 @@ menu.
 This release carries its own FFmpeg (`lib/`) and has ICU built in, the two libraries SteamOS updates have
 changed so far. It still uses SteamOS's SDL2, OpenAL, LuaJIT and system libraries. If a future SteamOS
 replaces one of those with an incompatible version, build from source with the
-[openmw-vr-steam-frame](https://github.com/stephen-moskal/openmw-vr-steam-frame) scripts (about 45 minutes
+[openmw-vr-steam-frame](https://github.com/stephen-moskal/openmw-vr-steam-frame) scripts (about 35 minutes
 on the headset) or look there for a newer release.
 
 ## Removing it

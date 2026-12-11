@@ -26,7 +26,7 @@ Frame's controllers natively; what changed is in the [changelog](CHANGELOG.md).
 | OpenXR through SteamVR's ARM64 runtime, OpenGL via Zink | Resolution: SteamVR picks 1440×1440 or 1728×1728 per eye (the panels are 2160×2160) |
 | Head and hand tracking; every button of the Frame controllers through their own OpenXR profile ([controls](docs/CONTROLS.md)) | Menus are driven with the laser pointer only; the D-pad and sticks don't move through them |
 | VR main menu, HUD, inventory, dialogue; launching from the Steam library | To open a door or pick something up you hold the grip for the pointer first; A alone does nothing |
-| Morrowind with or without Tribunal and Bloodmoon, from any Steam library | Soft menu text ([known issues](#known-issues)) |
+| Morrowind from any Steam library folder, with whichever expansions are installed | Soft menu text ([known issues](#known-issues)) |
 | Survives SteamOS updates that change FFmpeg or ICU (it carries its own) | |
 
 Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205):
@@ -34,7 +34,8 @@ Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205):
 - Over SSH, headset not worn: a build from scratch; the packaged release unpacked into a fresh directory;
   startup with the Frame controller profile accepted and no OpenXR errors; the upgrade of bindings saved by
   1.0; loading a save outdoors, which crashed on SteamOS 0.5 until
-  [patch 09](patches/09-depth-stencil-copy.patch); quitting cleanly from the menu and from inside the game.
+  [patch 09](patches/09-depth-stencil-copy.patch); a clean exit when asked to quit (by signal) at the main
+  menu and from inside the game.
 - In the headset, from the Steam library: loading a save and walking around Pelagiad; a new game with its
   intro video; every input of the right-handed layout (opening a door with grip and A, B as back, jumping,
   attacking and swinging a weapon, both bumpers, the D-pad quick keys, the Menu and View buttons, the
@@ -164,7 +165,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 | `setup.sh` reports missing libraries | Release 1.0 on SteamOS 0.5: install 1.1.0. Otherwise the binary release doesn't match your SteamOS; build from source |
 | A button does the wrong thing, or nothing | Check it against [docs/CONTROLS.md](docs/CONTROLS.md), then rebind it under Options → Scripts → OpenMW VR Input settings |
 | Build fails with `Killed` or runs out of memory | Rebuild with fewer jobs: `JOBS=4 scripts/build.sh` (it resumes where it stopped) |
-| Need logs | Game: `~/.config/openmw/openmw.log`. SteamVR's per-session frame timing: `journalctl --user \| grep -A6 "Process openmw_vr"` |
+| Need logs | Game: `~/.config/openmw/openmw.log`. SteamVR's per-session frame timing: `scripts/measure.sh` after quitting (it reads `~/.local/share/Steam/logs/vrcompositor.txt`) |
 
 ## Sharing a binary release
 

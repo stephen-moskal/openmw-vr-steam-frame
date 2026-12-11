@@ -1,37 +1,90 @@
 #!/bin/bash
 # One-time setup of OpenMW-VR on a Steam Frame, after building it (scripts/build.sh) or unpacking a
-# binary release. Run it on the headset; Steam must be running.
-#   - checks that every shared library resolves (binary releases use SteamOS's own libraries)
+# binary release. Run it on the headset; Steam must be running. Safe to run again, and after an update.
+#   - checks that every shared library resolves
 #   - points OpenMW at Steam's Morrowind install  -> ~/.config/openmw/openmw.cfg  (kept if it exists)
 #   - writes recommended settings                 -> ~/.config/openmw/settings.cfg (kept if it exists)
 #   - writes the launcher ~/openmw-vr/OpenMW-VR and adds it to Steam as a non-Steam game (once)
 #
-# Usage: setup.sh [OPENMW_DIR]
+# Usage: setup.sh [--morrowind-dir DIR] [OPENMW_DIR]
+#        setup.sh --uninstall
 #   OPENMW_DIR is the directory containing openmw_vr. Default: this script's directory when openmw_vr is
 #   next to it (binary release), otherwise ~/openmw-vr/build (source build).
+#   --morrowind-dir DIR  the Morrowind folder (the one that contains "Data Files"), if it isn't in a
+#                        Steam library. Without it, every Steam library folder is searched.
+#   --uninstall          removes the launcher and says what else is on the headset; saves and settings
+#                        are never deleted.
 # Environment overrides: MORROWIND_DIR, LAUNCHER, ADD_TO_STEAM=0 (don't touch the Steam library).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-if [ -n "${1:-}" ]; then
-    OPENMW_DIR=$(cd "$1" && pwd)
+LAUNCHER=${LAUNCHER:-$HOME/openmw-vr/OpenMW-VR}
+CFG_DIR=$HOME/.config/openmw
+DATA_DIR=$HOME/.local/share/openmw
+STEAM=$HOME/.local/share/Steam
+MW=${MORROWIND_DIR:-}
+OPENMW_ARG=
+UNINSTALL=0
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --uninstall) UNINSTALL=1 ;;
+        --morrowind-dir) [ $# -ge 2 ] || { echo "--morrowind-dir needs a directory" >&2; exit 2; }; MW=$2; shift ;;
+        --morrowind-dir=*) MW=${1#*=} ;;
+        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "unknown option $1 (see --help)" >&2; exit 2 ;;
+        *) OPENMW_ARG=$1 ;;
+    esac
+    shift
+done
+
+if [ "$UNINSTALL" = 1 ]; then
+    if [ -e "$LAUNCHER" ]; then rm -f "$LAUNCHER"; echo "removed the launcher $LAUNCHER"; else echo "no launcher at $LAUNCHER"; fi
+    echo "Still on the headset, for you to remove if you want them gone:"
+    echo "  - the Steam library entry: in Steam, OpenMW-VR > Manage > Remove non-Steam game from your library"
+    echo "  - the game itself: the release directory you unpacked, or ~/openmw-vr for a source build"
+    echo "  - settings: $CFG_DIR      saves: $DATA_DIR"
+    exit 0
+fi
+
+if [ -n "$OPENMW_ARG" ]; then
+    OPENMW_DIR=$(cd "$OPENMW_ARG" && pwd)
 elif [ -x "$SCRIPT_DIR/openmw_vr" ]; then
     OPENMW_DIR=$SCRIPT_DIR
 else
     OPENMW_DIR=$HOME/openmw-vr/build
 fi
-LAUNCHER=${LAUNCHER:-$HOME/openmw-vr/OpenMW-VR}
-MW=${MORROWIND_DIR:-$HOME/.local/share/Steam/steamapps/common/Morrowind}
-CFG_DIR=$HOME/.config/openmw
-
 [ -x "$OPENMW_DIR/openmw_vr" ] || { echo "openmw_vr not found in $OPENMW_DIR" >&2; exit 1; }
-[ -f "$MW/Data Files/Morrowind.esm" ] \
-    || { echo "Morrowind not found in $MW (install it from Steam, or set MORROWIND_DIR)" >&2; exit 1; }
+
+# Morrowind may be in any Steam library folder (another drive, the SD card). Steam lists them in
+# libraryfolders.vdf as  "path"  "<folder>".
+steam_libraries() {
+    local vdf
+    for vdf in "$STEAM/steamapps/libraryfolders.vdf" "$STEAM/config/libraryfolders.vdf"; do
+        [ -f "$vdf" ] && sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$vdf"
+    done
+    echo "$STEAM"
+}
+if [ -z "$MW" ]; then
+    while IFS= read -r lib; do
+        if [ -f "$lib/steamapps/common/Morrowind/Data Files/Morrowind.esm" ]; then
+            MW=$lib/steamapps/common/Morrowind
+            break
+        fi
+    done < <(steam_libraries | awk '!seen[$0]++')
+fi
+if [ -z "$MW" ] || [ ! -f "$MW/Data Files/Morrowind.esm" ]; then
+    echo "Morrowind not found${MW:+ in $MW}. Install it from Steam on the headset, or pass" >&2
+    echo "--morrowind-dir with the folder that contains \"Data Files\"." >&2
+    exit 1
+fi
+echo "Morrowind: $MW"
 
 missing=$(ldd "$OPENMW_DIR/openmw_vr" | awk '/not found/ {print $1}')
 if [ -n "$missing" ]; then
     echo "openmw_vr needs libraries this SteamOS doesn't have:" $missing >&2
-    echo "The binary release was built for a different SteamOS version; build from source instead." >&2
+    echo "The binary release was built for a different SteamOS version; build from source instead" >&2
+    echo "(https://github.com/stephen-moskal/openmw-vr-steam-frame#install-from-source)." >&2
     exit 1
 fi
 
@@ -40,16 +93,19 @@ if [ -e "$CFG_DIR/openmw.cfg" ]; then
     echo "$CFG_DIR/openmw.cfg already exists; leaving it alone"
 else
     # Content order is written explicitly: the importer's -g sorts by file time, and Steam's install
-    # timestamps make Bloodmoon.esm older than Morrowind.esm.
-    cat >"$CFG_DIR/openmw.cfg" <<EOF
-data="$MW/Data Files"
-content=Morrowind.esm
-content=Tribunal.esm
-content=Bloodmoon.esm
-EOF
+    # timestamps make Bloodmoon.esm older than Morrowind.esm. Only the expansions installed are listed.
+    {
+        echo "data=\"$MW/Data Files\""
+        echo "content=Morrowind.esm"
+        for esm in Tribunal.esm Bloodmoon.esm; do
+            if [ -f "$MW/Data Files/$esm" ]; then echo "content=$esm"; fi
+        done
+    } >"$CFG_DIR/openmw.cfg"
     # Adds the fallback= values, the BSA archive list and the text encoding from Morrowind.ini.
-    "$OPENMW_DIR/openmw-iniimporter" -i "$MW/morrowind.ini" -c "$CFG_DIR/openmw.cfg"
-    echo "wrote $CFG_DIR/openmw.cfg"
+    ini=$(find "$MW" -maxdepth 1 -iname morrowind.ini | head -n 1)
+    [ -n "$ini" ] || { echo "no Morrowind.ini in $MW" >&2; rm -f "$CFG_DIR/openmw.cfg"; exit 1; }
+    "$OPENMW_DIR/openmw-iniimporter" -i "$ini" -c "$CFG_DIR/openmw.cfg"
+    echo "wrote $CFG_DIR/openmw.cfg ($(grep -c '^content=' "$CFG_DIR/openmw.cfg") content files)"
 fi
 
 if [ -e "$CFG_DIR/settings.cfg" ]; then
@@ -90,3 +146,4 @@ else
     steamos-add-to-steam "$LAUNCHER"
     echo "added $LAUNCHER to Steam"
 fi
+echo "Start OpenMW-VR from the Steam library in the headset; it is listed with non-Steam games."

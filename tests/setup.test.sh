@@ -1,0 +1,94 @@
+#!/bin/bash
+# Tests scripts/setup.sh against a throwaway home directory with a fake Steam library, a fake Morrowind
+# and stand-ins for the tools it calls. Needs no headset. Usage: tests/setup.test.sh
+set -uo pipefail
+REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
+SETUP=${SETUP:-$REPO_DIR/scripts/setup.sh}   # SETUP=<file> tests another copy
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+failures=0
+check() { # check <description> <command...>
+    local what=$1; shift
+    if "$@" >/dev/null 2>&1; then echo "ok    $what"; else echo "FAIL  $what"; failures=$((failures + 1)); fi
+}
+
+# Stand-ins: ldd reports nothing missing unless told to, steamos-add-to-steam records its argument,
+# the importer appends a marker line to the config it is given.
+mkdir -p "$T/bin" "$T/game"
+cat >"$T/bin/ldd" <<'S'
+#!/bin/bash
+if [ -n "${FAKE_MISSING_LIB:-}" ]; then echo "	$FAKE_MISSING_LIB => not found"; fi
+echo "	libc.so.6 => /usr/lib/libc.so.6 (0x0)"
+S
+cat >"$T/bin/steamos-add-to-steam" <<'S'
+#!/bin/bash
+echo "$1" >>"$HOME/added-to-steam"
+S
+cat >"$T/game/openmw-iniimporter" <<'S'
+#!/bin/bash
+while [ $# -gt 0 ]; do case $1 in -c) cfg=$2; shift ;; esac; shift; done
+echo "fallback=imported" >>"$cfg"
+S
+printf '#!/bin/bash\n' >"$T/game/openmw_vr"
+chmod +x "$T"/bin/* "$T"/game/*
+
+new_home() { # new_home <name> <library that holds Morrowind: main|second|none> <expansions...>
+    local home=$T/$1 where=$2; shift 2
+    local steam=$home/.local/share/Steam second=$home/sdcard/SteamLibrary lib
+    mkdir -p "$steam/steamapps" "$second/steamapps"
+    printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' \
+        "$steam" "$second" >"$steam/steamapps/libraryfolders.vdf"
+    case $where in main) lib=$steam ;; second) lib=$second ;; *) lib= ;; esac
+    if [ -n "$lib" ]; then
+        mkdir -p "$lib/steamapps/common/Morrowind/Data Files"
+        touch "$lib/steamapps/common/Morrowind/Morrowind.ini" "$lib/steamapps/common/Morrowind/Data Files/Morrowind.esm"
+        for esm in "$@"; do touch "$lib/steamapps/common/Morrowind/Data Files/$esm"; done
+    fi
+    echo "$home"
+}
+run() { # run <home> <setup args...>
+    local home=$1; shift
+    HOME=$home PATH=$T/bin:$PATH bash "$SETUP" "$@"
+}
+
+h=$(new_home second second Tribunal.esm Bloodmoon.esm)
+check "finds Morrowind in a second Steam library" run "$h" "$T/game"
+check "  config points at that library" grep -q -F "data=\"$h/sdcard/SteamLibrary/steamapps/common/Morrowind/Data Files\"" "$h/.config/openmw/openmw.cfg"
+check "  load order is Morrowind, Tribunal, Bloodmoon" test "$(grep '^content=' "$h/.config/openmw/openmw.cfg" | tr '\n' ' ')" = "content=Morrowind.esm content=Tribunal.esm content=Bloodmoon.esm "
+check "  the importer ran on the config" grep -q "fallback=imported" "$h/.config/openmw/openmw.cfg"
+check "  settings.cfg was written" grep -q "font size = 18" "$h/.config/openmw/settings.cfg"
+check "  the launcher runs the game and is executable" test -x "$h/openmw-vr/OpenMW-VR" -a -n "$(grep -F "$T/game/openmw_vr" "$h/openmw-vr/OpenMW-VR")"
+check "  added to Steam once" test "$(wc -l <"$h/added-to-steam" | tr -d ' ')" = 1
+echo "edited by the player" >>"$h/.config/openmw/settings.cfg"
+check "a second run succeeds" run "$h" "$T/game"
+check "  and keeps the player's settings.cfg" grep -q "edited by the player" "$h/.config/openmw/settings.cfg"
+
+h=$(new_home base main)
+check "installs with no expansions" run "$h" "$T/game"
+check "  and lists only Morrowind.esm" test "$(grep -c '^content=' "$h/.config/openmw/openmw.cfg")" = 1
+
+h=$(new_home tribunal main Tribunal.esm)
+check "installs with Tribunal only" run "$h" "$T/game"
+check "  and lists Morrowind and Tribunal" test "$(grep '^content=' "$h/.config/openmw/openmw.cfg" | tr '\n' ' ')" = "content=Morrowind.esm content=Tribunal.esm "
+
+h=$(new_home none none)
+check "fails when Morrowind is nowhere" bash -c '! "$@"' _ run "$h" "$T/game"
+check "  and writes no config" test ! -e "$h/.config/openmw/openmw.cfg"
+mkdir -p "$T/elsewhere/Data Files"; touch "$T/elsewhere/Data Files/Morrowind.esm" "$T/elsewhere/morrowind.ini"
+check "--morrowind-dir takes a folder outside Steam" run "$h" --morrowind-dir "$T/elsewhere" "$T/game"
+check "  config points at it" grep -q -F "data=\"$T/elsewhere/Data Files\"" "$h/.config/openmw/openmw.cfg"
+
+h=$(new_home missinglib main)
+check "fails when a library does not resolve" bash -c '! FAKE_MISSING_LIB=libavcodec.so.61 "$@"' _ run "$h" "$T/game"
+check "  and writes no launcher" test ! -e "$h/openmw-vr/OpenMW-VR"
+
+h=$(new_home uninstall main)
+run "$h" "$T/game" >/dev/null 2>&1
+mkdir -p "$h/.local/share/openmw/saves"; touch "$h/.local/share/openmw/saves/a.omwsave"
+check "--uninstall succeeds" run "$h" --uninstall
+check "  removes the launcher" test ! -e "$h/openmw-vr/OpenMW-VR"
+check "  keeps saves and settings" test -e "$h/.local/share/openmw/saves/a.omwsave" -a -e "$h/.config/openmw/settings.cfg"
+
+check "an unknown option is refused" bash -c '! "$@"' _ run "$h" --frobnicate
+
+if [ "$failures" = 0 ]; then echo "setup.sh: all tests passed"; else echo "setup.sh: $failures test(s) failed"; exit 1; fi

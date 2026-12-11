@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks that need no headset session; run before every release, on the headset or any computer.
-#   - every script in scripts/ parses (bash -n)
+#   - every script in scripts/ parses (bash -n), and the script tests in tests/ pass
 #   - every patch starts with a description and applies, in order, to a clean checkout of the pinned
 #     OpenMW-VR tag (the tag build.sh builds)
 #   - in the patched tree, the VR Lua scripts and the OpenXR profile database still parse
@@ -26,6 +26,16 @@ skip() { echo "skip  $*"; }
 
 for s in "$REPO_DIR"/scripts/*.sh; do
     if bash -n "$s" 2>/dev/null; then ok "syntax $(basename "$s")"; else bad "syntax $(basename "$s")"; fi
+done
+
+for t in "$REPO_DIR"/tests/*.test.sh; do
+    [ -e "$t" ] || continue
+    if bash "$t" >"${TMPDIR:-/tmp}/check-test.$$" 2>&1; then
+        ok "$(basename "$t") ($(grep -c '^ok' "${TMPDIR:-/tmp}/check-test.$$") tests)"
+    else
+        bad "$(basename "$t"): $(grep '^FAIL' "${TMPDIR:-/tmp}/check-test.$$" | head -n 3 | tr '\n' ';')"
+    fi
+    rm -f "${TMPDIR:-/tmp}/check-test.$$"
 done
 
 [ -n "$REF" ] || { bad "could not read the pinned tag from scripts/build.sh"; exit 1; }

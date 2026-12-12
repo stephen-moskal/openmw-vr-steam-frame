@@ -243,20 +243,35 @@ Series 07, above, ran the ones that matter again with the markers off.
 ## Multiview
 
 With multiview, both eyes are drawn in one pass, which halves the draw calls. It needs an OpenSceneGraph
-that has it; upstream's Windows VR releases use a 3.6.5 with multiview merged (commit `0a40582d5`), and
-the `multiview` branch of this repository builds against that (patch 11).
+that has it; upstream's Windows VR releases use a 3.6.5 with multiview merged (commit `0a40582d5`). The
+`multiview` branch of this repository builds against that (patch 12 there) and adds a fix of its own
+(patch 13). It is not on `optimizations` yet: it waits for a look in the headset.
 
-- The engine builds and detects it ("OSG supports multiview").
-- With `[Stereo] multiview = false` that build performs exactly like the current one (71.9 fps, the same
-  cost per thread), so the newer OpenSceneGraph itself costs nothing.
-- With `[Stereo] multiview = true` the game crashes a few seconds after the world appears, every time
-  (five runs). Not yet diagnosed.
+- **It crashed in release 1.2.0's time** (five runs of series 04, a few seconds after the world appeared).
+  The suspect was the copy of the opaque depth buffer, which with multiview is made layer by layer and
+  was a depth-only copy of packed depth-stencil buffers, the trigger [patch 09](../patches/09-depth-stencil-copy.patch)
+  removed from the ordinary path. Patch 13 copies stencil along with depth there, and
+  [patch 11](../patches/11-skip-unused-opaque-depth-copy.patch) stops making the copy by default at all.
+- **With both it runs** (series 18, ten runs, 72 and 90 Hz, no crash), also with post-processing switched
+  on, which brings the copy back. Whether patch 13 is needed on top of patch 11 was not separated.
+- **What it buys** at this build's defaults (1920×1920, 72 Hz), multiview off against on:
 
-Multiview is no longer what stands between the game and the display rate. It would lower the CPU time
-of all four threads, which matters in places with more objects than those measured, and for heat and
-battery. The crash has a suspect: with multiview on, the transparent pass copies depth through a code
-path that still makes the depth-only copy [patch 09](../patches/09-depth-stencil-copy.patch) removed from
-the ordinary path. A fix is on the `multiview` branch, not yet tried.
+  | | Off | On |
+  |---|---|---|
+  | CPU time of a frame, all threads, among the trees | 20.5 ms | 15.5 ms |
+  | The same, main thread | 7.1 ms | 5.4 ms |
+  | The same on a Vivec canton, all threads | 20.2 ms | 17.7 ms |
+  | Reprojected among the trees | 3% | 1%, 1% |
+  | Reprojected at 2048×2048 among the trees | 11–12% (earlier series) | 14% |
+  | Reprojected at 90 Hz on the shore at Seyda Neen (1920×1920) | 22% | 11% |
+
+  So it frees a quarter of the CPU time and does little for the GPU: the higher resolutions and 90 Hz
+  among trees stay out of reach.
+- **The picture**: screenshots of both eyes with multiview off and on, among the trees, in Balmora and on
+  the shore, show the same scene in each eye. Menus, the HUD and everything that moves have not been
+  looked at; that needs someone in the headset.
+- With `[Stereo] multiview = false` the multiview build performs like the ordinary one, so the newer
+  OpenSceneGraph itself costs nothing.
 
 ## Earlier measurements
 
@@ -335,7 +350,8 @@ What is left, in the order the measurements suggest. The GPU is the first limit 
 - **Spend what is left**: the last step of resolution (2048 or the panels' 2160 needs the GPU time among
   trees to fall by another third), a longer view distance, cheaper variants of shadows and of the water
   shader. One change per bench series, judged by SteamVR's reprojection count.
-- **Multiview**: try the fix for the crash. It halves the draw calls, which is CPU time, heat and battery.
+- **Multiview**: it runs now and frees a quarter of the CPU time ([above](#multiview)); a look in the
+  headset decides whether it moves from its branch into the release.
 - **90 Hz.** With patch 11 and 1728×1728 it is held in towns and on open ground (0–1% on a hillside and on
   the shore), and still not among trees (43%); at the new default of 1920×1920 not on open ground either.
 

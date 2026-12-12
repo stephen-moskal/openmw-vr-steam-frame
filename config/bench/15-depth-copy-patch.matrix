@@ -1,0 +1,15 @@
+# Series 15: patch 11 as written (the engine itself decides whether the opaque depth copy has a reader),
+# and a candidate for sharper defaults: 1920 pixels per eye, trilinear filtering, 16x anisotropy.
+# Trees outside Pelagiad unless a place is named; 72 Hz.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+default-1          | | | preferredRefreshRate=72
+soft-particles     | Shaders/soft particles=true | | preferredRefreshRate=72
+post-processing    | Post Processing/enabled=true | | preferredRefreshRate=72
+postpass           | Post Processing/transparent postpass=true | | preferredRefreshRate=72
+sharp-trees        | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | | preferredRefreshRate=72
+sharp-balmora      | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | console=places/balmora-street.console | preferredRefreshRate=72
+sharp-vivec        | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | console=places/vivec-canton.console | preferredRefreshRate=72
+sharp-shore        | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | console=places/seyda-neen.console | preferredRefreshRate=72
+aa-2               | Video/antialiasing=2 | | preferredRefreshRate=72
+default-2          | | | preferredRefreshRate=72
+sharp-trees-2      | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | | preferredRefreshRate=72

@@ -1,0 +1,8 @@
+# Series 16: patch 11 and the sharper candidate defaults (1920 per eye, trilinear, 16x anisotropy) in
+# SteamOS's Balanced performance profile (set the profile before running; the matrix does not). 72 Hz.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+default-trees   | | | preferredRefreshRate=72
+sharp-trees     | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | | preferredRefreshRate=72
+sharp-balmora   | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | console=places/balmora-street.console | preferredRefreshRate=72
+sharp-vivec     | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | console=places/vivec-canton.console | preferredRefreshRate=72
+sharp-trees-2   | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920; General/anisotropy=16; General/texture mipmap=linear | | preferredRefreshRate=72

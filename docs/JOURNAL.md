@@ -267,3 +267,20 @@ The same day, after release 1.1.0 was published.
   and measured with the installed package (series 10): 0–1% of the frames reprojected at 72 Hz in eight
   towns, 2% among the trees outside Pelagiad; at 90 Hz 7% on Balmora's riverside and 1% on a Vivec
   canton. The claim of the release stood, on better evidence than it was first made on.
+
+## What the freed time buys
+
+Still 2026-12-11, for release 1.3.0; all of it with nobody in the headset.
+
+- **21:35–21:50** Series 11, what things cost: 1920 per eye is nearly free, the panels' 2160 is not
+  among trees, sharper texture filtering costs nothing, shadows, the water shader and distant land are
+  each too much as they come, and anti-aliasing crashes the game.
+- **21:50–22:30** Reading the transparent pass for the anti-aliasing crash turned up a copy of the whole
+  depth buffer in the middle of every frame, for effects that are off. An environment switch to skip it:
+  a third of the GPU time among the trees gone, and no crash with anti-aliasing. Two wrong turns on the
+  way: a second detour of the same kind (the distortion pass) that turned out to cost nothing, and a
+  theory about a 4096-pixel framebuffer that the next series refuted.
+- **22:30–23:05** The switch became patch 11, which asks the post-processor each frame whether the copy
+  has a reader. Verified by switching each reader on, by screenshots with and without, and with the new
+  defaults (1920 per eye, trilinear, 16× anisotropy) in four places and two performance profiles: 0–3%
+  reprojected.

@@ -1,0 +1,70 @@
+EXPERIMENT, not for release as it stands: fewer interruptions of the frame.
+
+On a tile-based GPU, leaving the scene's framebuffer in the middle of a frame and coming back costs a store
+and a reload of the whole picture. The engine does that twice per eye in every frame, for effects that are
+off by default:
+
+- Before the transparent objects are drawn it copies the depth buffer of the opaque scene into a second
+  framebuffer. The copy feeds soft particles, distortion effects and post-processing shaders. With
+  OPENMW_SKIP_OPAQUE_DEPTH_COPY set (and the transparent postpass off) the copy is skipped; whatever reads
+  it then reads a stale one.
+- After them it switches to a small distortion texture, clears it, draws the (usually empty) distortion
+  bin and switches back. Only the post-processing chain reads that texture. With
+  OPENMW_SKIP_DISTORTION_PASS set the switch is skipped and distortion effects are not drawn.
+
+Both variables exist to measure what each costs. A release needs real conditions in their place.
+
+diff --git a/apps/openmw/mwrender/distortion.cpp b/apps/openmw/mwrender/distortion.cpp
+index 3466df8..39ee7b2 100644
+--- a/apps/openmw/mwrender/distortion.cpp
++++ b/apps/openmw/mwrender/distortion.cpp
+@@ -2,6 +2,8 @@
+ 
+ #include <osg/FrameBufferObject>
+ 
++#include <cstdlib>
++
+ #include "postprocessor.hpp"
+ 
+ namespace MWRender
+@@ -17,6 +19,13 @@ namespace MWRender
+         if (!postProcessor || bin->getStage()->getFrameBufferObject() != postProcessor->getPrimaryFbo(frameId))
+             return;
+ 
++        // Experiment: with OPENMW_SKIP_DISTORTION_PASS set, leave the distortion texture alone. It is read by
++        // the post-processing chain only, and leaving the scene's framebuffer to clear it (and coming back)
++        // interrupts the frame on a tile-based GPU. Distortion effects are then not drawn at all.
++        static const bool skipDistortionPass = std::getenv("OPENMW_SKIP_DISTORTION_PASS") != nullptr;
++        if (skipDistortionPass)
++            return;
++
+         mFBO[frameId]->apply(*state);
+ 
+         const osg::Texture* tex
+diff --git a/apps/openmw/mwrender/transparentpass.cpp b/apps/openmw/mwrender/transparentpass.cpp
+index 9eb5b94..71c809b 100644
+--- a/apps/openmw/mwrender/transparentpass.cpp
++++ b/apps/openmw/mwrender/transparentpass.cpp
+@@ -8,6 +8,8 @@
+ 
+ #include <osgUtil/RenderStage>
+ 
++#include <cstdlib>
++
+ #include <components/sceneutil/depth.hpp>
+ #include <components/shader/shadermanager.hpp>
+ #include <components/stereo/multiview.hpp>
+@@ -65,7 +67,12 @@ namespace MWRender
+             && (bin->getStage()->getFrameBufferObject() == fbo || bin->getStage()->getFrameBufferObject() == msaaFbo))
+             validFbo = true;
+ 
+-        if (!validFbo)
++        // Experiment: with OPENMW_SKIP_OPAQUE_DEPTH_COPY set (and no transparent postpass), the transparent
++        // objects are drawn without first copying the depth buffer of the opaque scene. The copy feeds soft
++        // particles, distortion effects and post-processing shaders, all off by default, and it interrupts
++        // the frame on a tile-based GPU. What reads the copy then reads a stale one.
++        static const bool skipOpaqueDepthCopy = std::getenv("OPENMW_SKIP_OPAQUE_DEPTH_COPY") != nullptr;
++        if (!validFbo || (skipOpaqueDepthCopy && !mPostPass))
+         {
+             bin->drawImplementation(renderInfo, previous);
+             return;

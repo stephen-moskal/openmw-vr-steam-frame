@@ -16,7 +16,8 @@
 #                        start and sets it if it is something else. Without the option (or with 0) the
 #                        launcher leaves SteamVR alone, which runs a game it has no setting for at 72 Hz,
 #                        the rate the game kept in every place we measured (docs/PERFORMANCE.md). 80 and
-#                        90 are the others to try. A rate set this way stays in SteamVR when the option
+#                        90 are the others to try; for those, also set the four "[VR] ... eye resolution"
+#                        values to auto in your settings.cfg (this build's default of 1920 is for 72 Hz). A rate set this way stays in SteamVR when the option
 #                        is dropped: to go back, run setup.sh once with --refresh-rate 72 and start the
 #                        game.
 #   --uninstall          removes the launcher and says what else is on the headset; saves and settings

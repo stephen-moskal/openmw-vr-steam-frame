@@ -1,0 +1,8 @@
+# Series 17: the defaults as shipped (config/game-settings.cfg next to the game, patch 11 in the engine),
+# with nothing overridden, and one run in which the player's own settings.cfg asks for SteamVR's size again.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+shipped-trees    | | | preferredRefreshRate=72
+shipped-balmora  | | console=places/balmora-street.console | preferredRefreshRate=72
+shipped-vivec    | | console=places/vivec-canton.console | preferredRefreshRate=72
+player-says-auto | VR/left eye resolution x=auto; VR/left eye resolution y=auto; VR/right eye resolution x=auto; VR/right eye resolution y=auto | | preferredRefreshRate=72
+shipped-90-shore | | console=places/seyda-neen.console | preferredRefreshRate=90

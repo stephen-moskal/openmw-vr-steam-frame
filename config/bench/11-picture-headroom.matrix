@@ -1,0 +1,17 @@
+# Series 11: what the freed frame time can buy in picture quality. Release 1.2.0 as installed, 72 Hz,
+# among the trees outside Pelagiad (the view that costs the GPU most) unless a place is named.
+# Judge by reproj% and gpu_scene_ms; the eye column shows the resolution SteamVR really gave.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+base-1            | | | preferredRefreshRate=72
+res-1920          | | | preferredRefreshRate=72; resolutionOverride=1920
+res-2064          | | | preferredRefreshRate=72; resolutionOverride=2064
+res-2160          | | | preferredRefreshRate=72; resolutionOverride=2160
+res-2160-balmora  | | console=places/balmora-street.console | preferredRefreshRate=72; resolutionOverride=2160
+aa-2              | Video/antialiasing=2 | | preferredRefreshRate=72
+aa-4              | Video/antialiasing=4 | | preferredRefreshRate=72
+shadows           | Shadows/enable shadows=true; Shadows/actor shadows=true; Shadows/player shadows=true; Shadows/terrain shadows=true; Shadows/object shadows=true | | preferredRefreshRate=72
+trilinear-aniso16 | General/texture mipmap=linear; General/anisotropy=16 | | preferredRefreshRate=72
+distant-land      | Terrain/distant terrain=true; Camera/viewing distance=24000 | | preferredRefreshRate=72
+shore-base        | | console=places/seyda-neen.console | preferredRefreshRate=72
+shore-water       | Water/shader=true; Water/refraction=true | console=places/seyda-neen.console | preferredRefreshRate=72
+base-2            | | | preferredRefreshRate=72

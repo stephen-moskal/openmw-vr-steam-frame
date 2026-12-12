@@ -131,10 +131,81 @@ XR_KHR_composition_layer_depth = false`, and it is off by default.)
 
 A lower resolution or a shorter view distance buy more, at a visible price; they stay the player's choice.
 
+## After 1.2.0: a sharper picture
+
+In preparation for release 1.3.0, measured the same evening (series 11 to 17). With the frame rate
+settled, the question became what the freed time can buy. Everything here is at 72 Hz among the trees
+outside Pelagiad, the view that costs the GPU most, unless a place is named.
+
+**What things cost on release 1.2.0** (series 11):
+
+| Change | Reprojected | GPU time of a frame |
+|---|---|---|
+| None: 1728×1728 per eye, as SteamVR recommends | 2% | 5.3–5.8 ms |
+| 1920×1920 per eye | 5% | 7.0 ms |
+| 2064×2064 | 45% | 9.4 ms |
+| 2160×2160, the panels' own size | 18% | 9.8 ms |
+| 2160×2160 on Balmora's riverside street | 2% | 5.4 ms |
+| Trilinear filtering and 16× anisotropy | 2% | 6.2 ms |
+| Distant land (view distance 24000) | 13% | 7.3 ms |
+| Shadows, all casters | held at 36 fps | |
+| Water shader with refraction, on the shore at Seyda Neen | 35% (0% without) | 7.6 ms (1.1 without) |
+| Anti-aliasing, 2× or 4× | the game crashed | |
+
+The game starts missing frames when a frame's GPU time passes 7 to 8 ms. SteamVR's figure for that time
+climbs faster than the number of pixels (and differs with the display rate), which we cannot explain;
+the reprojection count is what the conclusions rest on.
+
+**The copy in the middle of the frame.** Before the transparent objects are drawn, the engine copies the
+whole depth buffer of the opaque scene, for each eye and in every frame, for effects that are off by
+default: soft particles, and the depth texture and distortion effect of the post-processing chain. On a
+tile-based GPU like the Frame's such a copy ends the frame's render pass half-way, and the picture has to
+be stored and loaded again. [Patch 11](../patches/11-skip-unused-opaque-depth-copy.patch) makes the copy
+only when something reads it. Measured with a switch for it first (series 12 to 14), then with the patch
+deciding by itself (series 15):
+
+| | With the copy | Without |
+|---|---|---|
+| GPU time of a frame, 1728×1728 | 4.7–5.4 ms | 2.4–3.6 ms |
+| Reprojected at 1920×1920 | 5% | 2% |
+| Reprojected at 2048×2048 | 41% | 11–12% |
+| Reprojected at 90 Hz, a hillside outside Balmora | 37% | 0% |
+| Reprojected at 90 Hz, the shore at Seyda Neen | 17% | 1% |
+| Reprojected at 90 Hz, among the trees | 14–28% | 43% (no better) |
+
+With soft particles, post-processing or the transparent postpass switched on, the copy is made as before
+(5.6 to 7.1 ms in the same view). Screenshots of the same views with and without the copy show no
+difference. The copy was also the anti-aliasing crash: on a multisampled buffer it is a resolve that
+Mesa's Zink does not survive. Without it the game runs with anti-aliasing, at a price nobody should pay
+here (2× reprojects half the frames among the trees).
+
+**The new defaults.** [`config/game-settings.cfg`](../config/game-settings.cfg) now also sets 1920×1920
+per eye, trilinear texture filtering and 16× anisotropy. With patch 11 (series 15 to 17):
+
+| Place | Performance profile | Balanced profile |
+|---|---|---|
+| Among the trees outside Pelagiad | 2%, 2% | 2%, 3% |
+| Balmora, riverside street | 1% | 0% |
+| Vivec, top of a canton | 0% | 0% |
+| The shore at Seyda Neen | 0% | – |
+
+That is 23% more pixels than release 1.2.0 draws, at the reprojection 1.2.0 has. 2048 would be the next
+step and is fine in towns (1% on Balmora's street); among trees it is not (11%). A player's own
+`settings.cfg` still decides: with the four values set to `auto` there, the game drew 1728×1728 again.
+
+The sharper default is a choice for 72 Hz. At 90 Hz the shore at Seyda Neen, which holds at 1728×1728 (1%),
+reprojects 22% at 1920×1920: whoever sets the game up for 90 Hz should go back to `auto`.
+
+**Tried and dropped.** The engine also leaves the scene's framebuffer once per eye to clear a small
+"distortion" texture; skipping that changed nothing measurable (series 14). A guess that the cost jumps
+when the two eyes' framebuffer passes 4096 pixels in width was wrong twice over: each eye has the
+framebuffer to itself, and the cost climbs steadily (series 13).
+
 ## Setting the refresh rate
 
 SteamVR runs a game it has no setting for at 72 Hz, although the headset's own default is 90, and 72 is
-what the measurements above recommend. To try another rate, run `setup.sh --refresh-rate 90`: the
+what the measurements above recommend. To try another rate, run `setup.sh --refresh-rate 90` (and, from
+1.3.0, set the eye resolution back to `auto`, see [below](#after-120-a-sharper-picture)): the
 launcher then keeps SteamVR's rate for the game at that value, checking at every start. The rate stays in
 SteamVR when the option is dropped; `setup.sh --refresh-rate 72` and one start of the game put the
 default back. The rate is a per-game setting of SteamVR and can be read and set by hand with SteamVR's
@@ -243,28 +314,30 @@ made in Performance mode unless they say Balanced.
 
 The recommended [`settings.cfg`](../config/settings.cfg) changes only the font size and turns off the mirror
 window, and [`config/game-settings.cfg`](../config/game-settings.cfg), shipped next to the game, turns off
-the [transparent postpass](#the-transparent-postpass). OpenMW's defaults were already light: shadows, water shader and refraction, distant terrain,
+the [transparent postpass](#the-transparent-postpass) and, from 1.3.0, sets
+[1920×1920 per eye and sharper texture filtering](#after-120-a-sharper-picture). OpenMW's defaults were already light: shadows, water shader and refraction, distant terrain,
 groundcover, post-processing and anti-aliasing are all off; view distance is 7168 units; up to 8 lights per
 object; anisotropic filtering 4×.
 
 ## Next steps
 
-Release 1.2.0 is the configuration above. Still owed to it: a longer played session on the
-[bench route](BENCH.md), recorded with `scripts/measure.sh`.
+Release 1.2.0 is the configuration of the first sections; [the section above](#after-120-a-sharper-picture)
+is on the `optimizations` branch for 1.3.0 and has not been looked at in a headset yet. Still owed to
+both: a longer played session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`.
 
-After it, in the order the measurements suggest. The GPU is now the first limit outdoors, the CPU is not:
+What is left, in the order the measurements suggest. The GPU is the first limit outdoors, the CPU is not:
 
-- **The copy of the depth buffer before the transparent objects.** The same code that ran the postpass
-  still copies the whole depth buffer in the middle of every frame, for effects that are off by default
-  (soft particles, refraction, post-processing). On a tile-based GPU such a copy splits the frame in two.
-  Skipping it when nothing reads the copy may be worth as much as the postpass was.
+- **The two copies at the end of the frame.** Each eye's finished picture is copied into a per-eye buffer
+  by a full-screen pass and from there into SteamVR's image by a second copy. Drawing the first straight
+  into SteamVR's image would save one full-size copy per eye; the engine's own comments consider it.
 - **Hidden-area mask.** The driver reports 15.64% of each eye as hidden by the lenses; the runtime
   offers `XR_KHR_visibility_mask` and the engine shades those pixels anyway.
-- **Spend what is left**: a higher eye resolution (the panels are 2160×2160; SteamVR picks 1728), a
-  longer view distance, shadows. One change per bench series, judged by SteamVR's reprojection count.
+- **Spend what is left**: the last step of resolution (2048 or the panels' 2160 needs the GPU time among
+  trees to fall by another third), a longer view distance, cheaper variants of shadows and of the water
+  shader. One change per bench series, judged by SteamVR's reprojection count.
 - **Multiview**: try the fix for the crash. It halves the draw calls, which is CPU time, heat and battery.
-- **90 Hz.** Held in towns (1–7% reprojected), not in open country (17–37%). It needs the frame's GPU
-  time under about 6 ms everywhere.
+- **90 Hz.** With patch 11 and 1728×1728 it is held in towns and on open ground (0–1% on a hillside and on
+  the shore), and still not among trees (43%); at the new default of 1920×1920 not on open ground either.
 
 Later, and only if the numbers ask for it:
 

@@ -30,3 +30,13 @@ Even when built, the branch draws every VR GUI panel upside down (an extra textu
 flips each eye vertically when copying it into SteamVR's swapchain. We wrote it believing SteamVR on the Frame
 read OpenGL images top row first. It doesn't: SteamVR handles OpenGL orientation correctly, and the flip
 turns the world upside down. The real problem was the branch's GUI flip above.
+
+## An experiment that became patch 11
+
+[`experiment-fewer-frame-interruptions.patch`](experiment-fewer-frame-interruptions.patch) adds two
+environment variables that each switch off one of the engine's mid-frame detours, to measure what they cost
+on the Frame's tile-based GPU (bench series 12 to 14): `OPENMW_SKIP_OPAQUE_DEPTH_COPY` and
+`OPENMW_SKIP_DISTORTION_PASS`. The depth copy turned out to cost a third of the frame's GPU time among
+trees; the distortion pass, nothing measurable. [Patch 11](../../patches/11-skip-unused-opaque-depth-copy.patch)
+replaces the first switch with a real condition (the copy is made when something reads it), and the second
+was dropped. Applies to the pinned tag after patches 01 to 10, in place of patch 11.

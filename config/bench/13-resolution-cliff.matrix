@@ -1,0 +1,13 @@
+# Series 13: where between 1920 and 2064 pixels per eye does the GPU time jump? Both eyes are drawn side by
+# side into one framebuffer, which is 4096 pixels wide at 2048 per eye. (Wrong on both counts, as it
+# turned out: each eye has the framebuffer to itself, and there is no jump, only a steady climb.) Depth copy
+# skipped (a build with docs/attic/experiment-fewer-frame-interruptions.patch), trees outside Pelagiad, 72 Hz. The resolution is set through the engine's own settings here,
+# which take any number (SteamVR's override rounds to its own steps).
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+skip-1920 | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+skip-2000 | VR/left eye resolution x=2000; VR/left eye resolution y=2000; VR/right eye resolution x=2000; VR/right eye resolution y=2000 | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+skip-2048 | VR/left eye resolution x=2048; VR/left eye resolution y=2048; VR/right eye resolution x=2048; VR/right eye resolution y=2048 | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+skip-2064 | VR/left eye resolution x=2064; VR/left eye resolution y=2064; VR/right eye resolution x=2064; VR/right eye resolution y=2064 | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+skip-2052 | VR/left eye resolution x=2052; VR/left eye resolution y=2052; VR/right eye resolution x=2052; VR/right eye resolution y=2052 | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+copy-2048 | VR/left eye resolution x=2048; VR/left eye resolution y=2048; VR/right eye resolution x=2048; VR/right eye resolution y=2048 |                                 | preferredRefreshRate=72
+skip-2048-balmora | VR/left eye resolution x=2048; VR/left eye resolution y=2048; VR/right eye resolution x=2048; VR/right eye resolution y=2048 | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 console=places/balmora-street.console | preferredRefreshRate=72

@@ -242,6 +242,13 @@ How it was narrowed down, for the next driver problem:
 What inside Mesa goes wrong is not known (the driver has no symbols on the headset); it faults reading
 offset 16 of a null pointer. It would be worth a report to Mesa or Valve with this reproduction.
 
+The same copy crashes in a second way: with `[Video] antialiasing` above 0 the buffer is multisampled, the
+copy becomes a resolve, and the game dies a few seconds after the world appears whichever bits are copied.
+[Patch 11](../patches/11-skip-unused-opaque-depth-copy.patch) stops making the copy when nothing reads it
+(for its cost, see [PERFORMANCE.md](PERFORMANCE.md#after-120-a-sharper-picture)), which is why the game runs
+with anti-aliasing from 1.3.0 on. With soft particles or post-processing switched on as well, the copy is
+back and so is the crash.
+
 A practical note from the same day: a game started from an SSH shell while someone puts the headset on
 coincided with `gamescope` hitting an assertion and SteamOS restarting the whole session. Start the game
 from the Steam library when the headset is going to be worn.

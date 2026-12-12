@@ -1,0 +1,14 @@
+# Series 12: an experiment. What does the copy of the opaque depth buffer cost, and does the game survive
+# anti-aliasing without it? Needs a build with docs/attic/experiment-fewer-frame-interruptions.patch
+# ("skip" runs set its environment variable). Patch 11 came out of this series and decides by itself. Trees outside Pelagiad, 72 Hz, release settings otherwise.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+copy-1728-1   |                       |                                 | preferredRefreshRate=72
+skip-1728-1   |                       | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+copy-2064     |                       |                                 | preferredRefreshRate=72; resolutionOverride=2064
+skip-2064     |                       | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72; resolutionOverride=2064
+skip-2160     |                       | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72; resolutionOverride=2160
+copy-2160     |                       |                                 | preferredRefreshRate=72; resolutionOverride=2160
+skip-aa-2     | Video/antialiasing=2  | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+skip-aa-4     | Video/antialiasing=4  | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72
+copy-1728-2   |                       |                                 | preferredRefreshRate=72
+skip-1728-2   |                       | OPENMW_SKIP_OPAQUE_DEPTH_COPY=1 | preferredRefreshRate=72

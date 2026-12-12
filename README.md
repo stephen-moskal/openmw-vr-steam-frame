@@ -14,10 +14,14 @@ A prebuilt binary release can be produced from it (`scripts/package.sh`) so othe
 We haven't found any earlier report of OpenMW-VR running natively on the Steam Frame; as of 2026-10-01 this
 is the first install we know of.
 
-## Status (2026-12-11)
+## Status (2026-12-12)
 
-**Playable, and since release 1.2.0 at the display's own rate.** You can start a new game or load a save,
-walk around, fight, use the VR menus with the laser pointer, and quit back to SteamVR.
+**Playable, at the display's own rate since release 1.2.0, and at the panels' full resolution in the
+coming release 1.3.0.** You can start a new game or load a save, walk around, fight, use the VR menus
+with the laser pointer, and quit back to SteamVR.
+
+Release 1.3.0 is being prepared on the `optimizations` branch: what this page says of 1.3.0 is in a build
+from that branch and not in the 1.2.0 download yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/chart-frames-delivered-dark.svg">
@@ -32,17 +36,51 @@ and what was measured is in the [performance notes](docs/PERFORMANCE.md). Releas
 on SteamOS 0.5 (release 1.0 does not) and bound the Frame's controllers natively. What changed in each
 release is in the [changelog](CHANGELOG.md).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chart-gpu-frame-time-dark.svg">
+  <img alt="Among the trees outside Pelagiad a frame took the GPU 8.7 ms at 1920×1920 per eye; 8.0 ms with two idle passes removed; 5.9 ms with the driver drawing the scene directly; and 6.8 ms at the panels' own 2160×2160, as release 1.3.0 ships. Beyond about 9 ms SteamVR has to fill in frames." src="docs/images/chart-gpu-frame-time-light.svg" width="760">
+</picture>
+
+Release 1.3.0 spends what 1.2.0 freed, and frees more. Each eye is drawn at the panels' own 2160×2160,
+where 1.2.0 drew 1728×1728: half as many pixels again, with sharper texture filtering. Three things pay
+for it. The graphics driver is asked to measure which of its two ways of drawing is faster and then
+draws the game's scene directly, not tile by tile, which takes a quarter less GPU time. The engine no
+longer copies the whole depth buffer in the middle of every frame for effects that are off. And two
+passes that did nothing are gone from every frame.
+
+| | Release 1.2.0 | Release 1.3.0 (in preparation) |
+|---|---|---|
+| Each eye | 1728×1728, SteamVR's recommendation | 2160×2160, the panels' own |
+| Frames SteamVR had to fill in at 72 Hz, among the trees outside Pelagiad | 2–5% | 0–1% |
+| The same, standing in eight towns | 0–1% | 0% |
+| At 90 Hz | 1–7% in towns, 17–37% outdoors | at 1920×1920: none in towns and on open ground, 2–4% among trees |
+
 | Works | Needs work |
 |---|---|
-| Native aarch64 build on the headset, about 35 minutes | 90 Hz: the game makes the frames but too many arrive late outdoors, so it runs at SteamVR's 72 Hz ([performance notes](docs/PERFORMANCE.md)) |
-| OpenXR through SteamVR's ARM64 runtime, OpenGL via Zink | Resolution: SteamVR picks 1440×1440 or 1728×1728 per eye (the panels are 2160×2160) |
-| Frame rate: 72 frames a second at SteamVR's 72 Hz, with none to a tenth of them reprojected in the places measured (release 1.2.0; the earlier releases ran at 36) | |
+| Native aarch64 build on the headset, about 35 minutes | 90 Hz among trees: a few frames in a hundred still arrive late, so 72 Hz stays the default ([performance notes](docs/PERFORMANCE.md)) |
+| OpenXR through SteamVR's ARM64 runtime, OpenGL via Zink | Shadows, the water shader and distant land: each is still too heavy as OpenMW ships it |
+| Frame rate: 72 frames a second at SteamVR's 72 Hz, with next to none of them reprojected in the places measured (the releases before 1.2.0 ran at 36) | |
+| Resolution: the panels' own 2160×2160 per eye from release 1.3.0 (1.2.0: 1728×1728) | |
 | Head and hand tracking; every button of the Frame controllers through their own OpenXR profile ([controls](docs/CONTROLS.md)) | Menus are driven with the laser pointer only; the D-pad and sticks don't move through them |
 | VR main menu, HUD, inventory, dialogue; launching from the Steam library | To open a door or pick something up you hold the grip for the pointer first; A alone does nothing |
 | Morrowind from any Steam library folder, with whichever expansions are installed | Soft menu text ([known issues](#known-issues)) |
 | Survives SteamOS updates that change FFmpeg or ICU (it carries its own) | |
 
-Checked for 1.2.0 on SteamOS 0.5.11 (build 20261201.6121205):
+Checked for 1.3.0 (in preparation) on SteamOS 0.5.11 (build 20261201.6121205):
+
+- Over SSH, headset not worn, with [`scripts/bench.sh`](docs/BENCH.md) and the graphics driver's own
+  record of every frame: the configuration as it ships (2160×2160 per eye, the launcher `setup.sh`
+  writes) in ten places at 72 Hz. Nothing reprojected in Balmora, Vivec, Ald-ruhn, Sadrith Mora, Caldera,
+  Suran, Seyda Neen and Pelagiad or on the shore, 0–1% among the trees outside Pelagiad, no frame
+  dropped; the same in SteamOS's Balanced profile. A test package unpacked next to 1.2.0 and set up with
+  its own `setup.sh`.
+- In the headset: a short session with that test package, started from the Steam library with a save
+  loaded. It ran very well and looked clearly better than 1.2.0; SteamVR counted 109 reprojected
+  refreshes in 14,253 (0.8%) and 2 dropped, and the game quit cleanly.
+- Not yet done in the headset: a longer session on the [bench route](docs/BENCH.md), 90 Hz, and the
+  left-handed layout.
+
+Checked for 1.2.0 on the same SteamOS build:
 
 - Over SSH, headset not worn: the packaged release unpacked next to 1.1.0 and set up with its own
   `setup.sh`; a start through Steam with the launcher that `setup.sh` wrote (the trace-marker library loaded, no
@@ -76,7 +114,8 @@ Release 1.0 was tested on SteamOS 0.4.2 and 0.4.3 with SteamVR 2.18.
 ## Screenshots
 
 From release 1.2.0, taken on the headset itself: the left eye's image as the game renders it, cropped
-(1728×1728 per eye, Performance mode).
+(1728×1728 per eye, Performance mode). Release 1.3.0 draws half as many pixels again; a picture this
+size does not show the difference.
 
 | Balmora | Vivec |
 |---|---|
@@ -167,9 +206,11 @@ Details, timings and memory use: [docs/BUILDING.md](docs/BUILDING.md).
 4. Writes the recommended `~/.config/openmw/settings.cfg` ([config/settings.cfg](config/settings.cfg)):
    font size 18 and no desktop mirror window.
 5. Writes the launcher `~/openmw-vr/OpenMW-VR` and adds it to Steam as a non-Steam game named **OpenMW-VR**.
-   The launcher loads the library that stops the graphics driver's trace markers, which is why `setup.sh`
-   has to be run again after an update. With `--refresh-rate HZ` the launcher also keeps SteamVR's display
-   rate for the game at that value (the default, 72 Hz, is the one the game keeps).
+   The launcher loads the library that stops the graphics driver's trace markers and, from release
+   1.3.0, asks the driver to measure which way of drawing is faster (`TU_AUTOTUNE_ALGO=profiled`), which
+   is why `setup.sh` has to be run again after an update. With `--refresh-rate HZ` the launcher also
+   keeps SteamVR's display rate for the game at that value (the default, 72 Hz, is the one the game
+   keeps at full resolution).
 
 Existing `openmw.cfg` and `settings.cfg` files are left alone, so it's safe to re-run. `setup.sh --uninstall`
 removes the launcher and lists what else is on the headset; it never deletes saves or settings.
@@ -185,7 +226,10 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 - Quit from the game menu (**Exit**) or with the Steam button → **Exit game**.
 - For the smoothest result, open the Steam quick menu's performance settings and pick **Performance** mode
   before launching: it lifts SteamOS's clock caps. From release 1.2.0 the game loses little in the
-  Balanced profile. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+  Balanced profile, and release 1.3.0 measured the same in both. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- From release 1.3.0 each eye is drawn at 2160×2160. To play at 90 Hz, run `setup.sh --refresh-rate 90`
+  and set the four `[VR] ... eye resolution` values to 1920 in `~/.config/openmw/settings.cfg`; set them
+  to `auto` for the size SteamVR recommends (1728×1728).
 - Steam's background recording captures the headset view; [docs/TECHNICAL-NOTES.md](docs/TECHNICAL-NOTES.md#recordings)
   shows how to turn a recording into an MP4.
 
@@ -195,7 +239,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 |---|---|---|
 | Releases 1.0 and 1.1.0 render at 33–40 fps | SteamOS's graphics driver writes a trace marker into the kernel at every draw call, which held the game at half the display rate; and the engine drew every transparent object twice | Fixed in release 1.2.0 by a small library the launcher loads ([`shim/no_trace_marker.c`](shim/no_trace_marker.c)) and a default setting ([`config/game-settings.cfg`](config/game-settings.cfg)); measurements and what is still open in [PERFORMANCE.md](docs/PERFORMANCE.md) |
 | Menus are pointer-only; activating needs the pointer | The D-pad and sticks don't navigate menus, and A does nothing unless the grip is held | OpenMW-VR's design; planned for a later release ([CONTROLS.md](docs/CONTROLS.md)) |
-| Soft image | 1440 or 1728 pixels per eye on a 2160-pixel panel | Limited by GPU time; see above |
+| Soft image | Releases up to 1.2.0 draw 1440 or 1728 pixels per eye on a 2160-pixel panel | Release 1.3.0 draws the panels' own 2160×2160 with sharper texture filtering ([PERFORMANCE.md](docs/PERFORMANCE.md#tiled-or-direct)) |
 | Small, soft UI text | Morrowind's UI is small in VR | Font size 18 (OpenMW's maximum) and VR panels a third larger ([patch 03](patches/03-larger-vr-ui.patch)) |
 | Shutdown crash | Release 1.0 could crash while quitting (`xrDestroySpace` on an invalid handle, then heap corruption) | Addressed by [patch 07](patches/07-xr-shutdown.patch) in 1.1.0. The launcher still sets `OPENMW_DISABLE_CRASH_CATCHER=1`, so that if it does crash the game exits instead of hanging |
 | `.dae` (COLLADA) models | Some mods use them; the Frame build can't load them | SteamOS has no COLLADA DOM ([patch 01](patches/01-skip-osgdb-dae-without-collada.patch)) |
@@ -210,6 +254,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 | Menus upside down, buttons in the wrong place, pointer misses | You built the `openmw-vr` branch instead of the `openmw-vr-0.51-rc1` tag; `build.sh` builds the tag by default |
 | `setup.sh` reports missing libraries | Release 1.0 on SteamOS 0.5: install the current release. Otherwise the binary release doesn't match your SteamOS; build from source |
 | The game runs, but no smoother than release 1.1.0 did (about half the frame rate) | The trace-marker library is not being loaded. Run the release's `setup.sh` again and check that `grep no_trace_marker ~/openmw-vr/OpenMW-VR` prints a line. The release must sit under a path without spaces or colons (`setup.sh` warns otherwise). If you set a display rate with `--refresh-rate`, go back to 72 Hz: `setup.sh --refresh-rate 72`, then start the game once |
+| After updating a source build to 1.3.0 the game stutters outdoors | The launcher is an older release's and does not set the graphics driver's tuner, while the new build draws half as many pixels again. Run `setup.sh` again and check that `grep TU_AUTOTUNE ~/openmw-vr/OpenMW-VR` prints a line. If you set 90 Hz, see [Playing](#playing) |
 | A button does the wrong thing, or nothing | Check it against [docs/CONTROLS.md](docs/CONTROLS.md), then rebind it under Options → Scripts → OpenMW VR Input settings |
 | Build fails with `Killed` or runs out of memory | Rebuild with fewer jobs: `JOBS=4 scripts/build.sh` (it resumes where it stopped) |
 | Need logs | Game: `~/.config/openmw/openmw.log`. SteamVR's per-session frame timing: `scripts/measure.sh` after quitting (it reads `~/.local/share/Steam/logs/vrcompositor.txt`) |
@@ -246,7 +291,7 @@ its complete source. Run `scripts/check.sh` first.
 | [`docs/BUILDING.md`](docs/BUILDING.md) | Building from source in detail |
 | [`docs/TECHNICAL-NOTES.md`](docs/TECHNICAL-NOTES.md) | How the Frame's VR and graphics stack fit together, every problem we hit and its fix |
 | [`docs/CONTROLS.md`](docs/CONTROLS.md) | The controller layout, left-handed play, rebinding |
-| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measurements, what held the frame rate at half, clock caps, and what is next |
+| [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measurements, what held the frame rate at half, what a frame costs the GPU and how it got cheaper, and what is next |
 | [`docs/BENCH.md`](docs/BENCH.md) | How to measure: a series of configurations in one sitting, and the route to play |
 | [`CHANGELOG.md`](CHANGELOG.md) | What each release changed |
 | [`docs/JOURNAL.md`](docs/JOURNAL.md) | Chronological log of how this install came together |

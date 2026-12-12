@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 292" width="760" height="292" role="img" aria-label="Among the trees outside Pelagiad a frame took the GPU 8.7 ms at 1920×1920 per eye; 8.0 ms with two idle passes removed; 5.9 ms with the driver drawing the scene directly; and 6.8 ms at the panels' own 2160×2160, as release 1.3.0 ships. Beyond about 9 ms SteamVR has to fill in frames." font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'>
+<title>GPU time of a frame, among the trees outside Pelagiad</title>
+<desc>Among the trees outside Pelagiad a frame took the GPU 8.7 ms at 1920×1920 per eye; 8.0 ms with two idle passes removed; 5.9 ms with the driver drawing the scene directly; and 6.8 ms at the panels' own 2160×2160, as release 1.3.0 ships. Beyond about 9 ms SteamVR has to fill in frames.</desc>
+<rect x="0.5" y="0.5" width="759" height="291" rx="8" fill="#191919" stroke="#303030"/>
+<text x="24.0" y="34.0" font-size="15" font-weight="600" fill="#efefef" text-anchor="start">GPU time of a frame, among the trees outside Pelagiad</text>
+<text x="24.0" y="54.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">What the game's drawing costs the GPU per frame at 72 Hz, by the graphics driver's own record.</text>
+<text x="24.0" y="71.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">Lower is better.</text>
+<rect x="24.0" y="91.0" width="10" height="10" rx="2" fill="#1757ac"/>
+<text x="40.0" y="100.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">1920×1920 per eye</text>
+<rect x="170.8" y="91.0" width="10" height="10" rx="2" fill="#338ced"/>
+<text x="186.8" y="100.0" font-size="12" font-weight="400" fill="#9c9c9c" text-anchor="start">2160×2160, the panels' own (release 1.3.0)</text>
+<line x1="258.0" y1="124.0" x2="258.0" y2="246.0" stroke="#474747" stroke-width="1" stroke-linecap="round"/>
+<text x="258.0" y="262.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">0</text>
+<line x1="347.6" y1="124.0" x2="347.6" y2="246.0" stroke="#303030" stroke-width="1" stroke-linecap="round"/>
+<text x="347.6" y="262.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">2</text>
+<line x1="437.2" y1="124.0" x2="437.2" y2="246.0" stroke="#303030" stroke-width="1" stroke-linecap="round"/>
+<text x="437.2" y="262.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">4</text>
+<line x1="526.8" y1="124.0" x2="526.8" y2="246.0" stroke="#303030" stroke-width="1" stroke-linecap="round"/>
+<text x="526.8" y="262.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">6</text>
+<line x1="616.4" y1="124.0" x2="616.4" y2="246.0" stroke="#303030" stroke-width="1" stroke-linecap="round"/>
+<text x="616.4" y="262.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">8</text>
+<line x1="706.0" y1="124.0" x2="706.0" y2="246.0" stroke="#303030" stroke-width="1" stroke-linecap="round"/>
+<text x="706.0" y="262.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="middle">10</text>
+<text x="706.0" y="280.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="end">milliseconds of GPU time per frame</text>
+<line x1="661.2" y1="112.0" x2="661.2" y2="246.0" stroke="#474747" stroke-width="1" stroke-linecap="round"/>
+<text x="655.2" y="120.0" font-size="11" font-weight="400" fill="#9c9c9c" text-anchor="end">about 9 ms: beyond this, frames arrive late</text>
+<text x="24.0" y="145.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">Before</text>
+<path d="M258.0 134.0 h385.8 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-385.8 z" fill="#1757ac"/>
+<text x="668.2" y="146.0" font-size="12" font-weight="600" fill="#efefef" text-anchor="start">8.7</text>
+<text x="24.0" y="175.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">Two idle passes removed</text>
+<path d="M258.0 164.0 h354.4 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-354.4 z" fill="#1757ac"/>
+<text x="624.4" y="176.0" font-size="12" font-weight="600" fill="#efefef" text-anchor="start">8.0</text>
+<text x="24.0" y="205.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">The driver draws the scene directly</text>
+<path d="M258.0 194.0 h260.3 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-260.3 z" fill="#1757ac"/>
+<text x="530.3" y="206.0" font-size="12" font-weight="600" fill="#efefef" text-anchor="start">5.9</text>
+<text x="24.0" y="235.0" font-size="12" font-weight="400" fill="#efefef" text-anchor="start">The same at 2160×2160</text>
+<path d="M258.0 224.0 h300.6 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-300.6 z" fill="#338ced"/>
+<text x="570.6" y="236.0" font-size="12" font-weight="600" fill="#efefef" text-anchor="start">6.8</text>
+</svg>

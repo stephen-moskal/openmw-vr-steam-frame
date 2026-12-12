@@ -313,3 +313,6 @@ Still 2026-12-11, for release 1.3.0; all of it with nobody in the headset.
 - **12-12 11:15–12:00** What that buys (series 22 to 24): the panels' own 2160×2160 at 72 Hz in ten
   places with nothing reprojected but a percent among the trees, and 90 Hz at 1920×1920 in towns. The
   defaults follow. All of it measured, none of it seen.
+- **12-12 12:00** Seen. The test package installed next to 1.2.0 and a session from the Steam library:
+  it ran very well and looked clearly better than 1.2.0. SteamVR's count for it: 109 reprojected
+  refreshes in 14,253, 2 dropped.

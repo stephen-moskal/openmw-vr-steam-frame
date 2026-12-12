@@ -4,8 +4,10 @@ Up to release 1.1.0 OpenMW-VR ran at about half the display rate on the Frame: 3
 filling in the other frames. In December 2026 two causes were found, neither of them the engine's speed:
 the graphics driver wrote a trace marker into the kernel at every draw call, and the engine drew every
 transparent object twice for a feature nobody uses by default. With both stopped, the game keeps
-SteamVR's 72 Hz in every place we measured, with between none and a tenth of the frames reprojected. This
-page has the measurements, how they were made, and what is planned next.
+SteamVR's 72 Hz in every place we measured, with between none and a tenth of the frames reprojected. A
+day later the GPU's time was itemised, and release 1.3.0 (in preparation) draws each eye at the panels'
+own 2160×2160 with next to nothing reprojected. This page has the measurements, how they were made, and
+what is planned next.
 
 ## Where it stands
 
@@ -291,7 +293,13 @@ value already in the environment is kept. SteamVR dropped no frame in any of the
 What a bench cannot show: SteamVR's compositor has to interrupt the game's drawing at every refresh, and
 it can do that between tiles more finely than inside one long pass. Some of the tuner's options exist
 (by their names) to keep that interruption prompt. Whether the picture stays as steady under the head
-with direct passes of 2 to 3 ms is for a session in the headset to judge.
+with direct passes of 2 to 3 ms was for a session in the headset to judge, and the first one found
+nothing wrong: [see below](#next-steps).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/chart-gpu-frame-time-dark.svg">
+  <img alt="Among the trees outside Pelagiad a frame took the GPU 8.7 ms at 1920×1920 per eye; 8.0 ms with two idle passes removed; 5.9 ms with the driver drawing the scene directly; and 6.8 ms at the panels' own 2160×2160, as release 1.3.0 ships. Beyond about 9 ms SteamVR has to fill in frames." src="images/chart-gpu-frame-time-light.svg" width="760">
+</picture>
 
 **What it buys** (series 22 and 23; the last of them is the configuration as it ships, nothing
 overridden):
@@ -458,10 +466,13 @@ Release 1.2.0 is the configuration of the first sections. What the two sections 
 [the picture](#after-120-a-sharper-picture) and on [the GPU's frame](#what-the-gpu-does-in-a-frame)
 describe is on the `optimizations` branch for 1.3.0.
 
-- **A session in the headset comes first.** Everything for 1.3.0 was measured with nobody wearing it.
-  To be judged by eye: the picture at 2160×2160, whether it stays steady under the head now that the
-  driver draws the scene in two long passes, the HUD and the menus without multisampling, and a longer
-  played session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`.
+- **In the headset.** Everything for 1.3.0 was measured with nobody wearing it, and then played: on
+  2026-12-12 a session of a little over three minutes with the test package and a save loaded. It ran
+  very well and looked clearly better than 1.2.0. Nothing was reported of the things only a wearer can
+  judge: the picture under the head with the scene drawn in two long passes, the HUD and the menus
+  without multisampling. SteamVR counted 109 reprojected refreshes in 14,253 (0.8%) and 2 dropped.
+  Still owed: a longer session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`, and
+  one at 90 Hz.
 
 What is left after that, in the order the measurements suggest. Among the trees at 2160×2160 a frame
 takes 6.8 ms of the 9 or so there are at 72 Hz:

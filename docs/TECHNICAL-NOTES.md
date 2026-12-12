@@ -287,7 +287,7 @@ How it was found, for the next time a frame is slow for no visible reason:
 
 - **The frame rate said nothing.** SteamVR holds a game that misses the display rate at exactly half of
   it, so sixteen different configurations all measured 36.0 fps
-  ([series 02](PERFORMANCE.md#what-made-no-difference)).
+  ([series 02](PERFORMANCE.md#what-made-no-difference-while-the-markers-were-on)).
 - **CPU time per thread did.** `scripts/bench.sh` now records how much CPU time each thread used per
   frame (`benchtool.py threads <run>`). The busiest thread was not the game's: it was Mesa's
   `openmw_v:gdrv0`, and more than half of its time was spent inside the kernel.

@@ -37,17 +37,26 @@ You need:
 launcher then starts the new release; your saves, settings and the Steam library entry stay as they are.
 Delete the old release's directory when you are happy with the new one.
 
-## Frame rate
+## Frame rate and picture
 
-The game runs at SteamVR's 72 Hz and, in the places we measured, keeps it. Two things make that so, and
-both can be undone: the launcher loads `lib/no_trace_marker.so` (take that line out of
-`~/openmw-vr/OpenMW-VR` to trace the game with gpuvis), and the `settings.cfg` in this directory turns off
-OpenMW's transparent postpass (set `[Post Processing] transparent postpass = true` in your own
-`settings.cfg` if you add post-processing shaders that need the depth of transparent objects).
-The launcher also asks the graphics driver to measure which of its two ways of drawing is faster
-(`TU_AUTOTUNE_ALGO=profiled`; take the line out of `~/openmw-vr/OpenMW-VR` to leave the driver to itself).
-`setup.sh --refresh-rate 90` makes the launcher keep SteamVR's display rate for the game at 90 Hz; in our
-measurements the game did not keep 80 or 90 Hz outdoors. To go back, run `setup.sh --refresh-rate 72`
+The game runs at SteamVR's 72 Hz and draws each eye at the panels' own 2160×2160; in the places we
+measured it keeps that rate. Four things make it so, and each can be undone:
+
+- The launcher loads `lib/no_trace_marker.so`, which keeps SteamOS's graphics driver from writing a
+  trace marker at every draw call (take that line out of `~/openmw-vr/OpenMW-VR` to trace the game with
+  gpuvis).
+- The launcher asks the graphics driver to measure which of its two ways of drawing is faster
+  (`TU_AUTOTUNE_ALGO=profiled`; take the line out to leave the driver to itself).
+- The `settings.cfg` in this directory turns off OpenMW's transparent postpass (set
+  `[Post Processing] transparent postpass = true` in your own `settings.cfg` if you add post-processing
+  shaders that need the depth of transparent objects).
+- The same file sets the size of each eye's picture and the texture filtering. In your own
+  `~/.config/openmw/settings.cfg`, set the four `[VR] ... eye resolution` values to `auto` for the size
+  SteamVR recommends (1728×1728), or to any number of pixels.
+
+`setup.sh --refresh-rate 90` makes the launcher keep SteamVR's display rate for the game at 90 Hz. At
+90 Hz set the four eye-resolution values to 1920: the game then keeps the rate in towns and on open
+ground, and misses a few frames in a hundred among trees. To go back, run `setup.sh --refresh-rate 72`
 and start the game once (72 Hz is what SteamVR uses by itself).
 
 ## Controls

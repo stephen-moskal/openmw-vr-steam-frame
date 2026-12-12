@@ -27,7 +27,9 @@
 - The game no longer crashes with anti-aliasing switched on (the crash was in the depth copy). It is
   still too slow to recommend.
 
-Not yet looked at in a headset.
+Play-tested on 2026-12-12 with a package built from the `optimizations` branch: it ran very well and
+looked clearly better than 1.2.0 (0.8% of the refreshes reprojected over the session, by SteamVR's
+count).
 
 ## 1.2.0 (2026-12-11)
 

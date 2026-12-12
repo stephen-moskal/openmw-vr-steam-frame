@@ -97,6 +97,10 @@ reads `~/.config/openxr/1/active_runtime.json`, which on the Frame points at Ste
 | [`07-xr-shutdown.patch`](../patches/07-xr-shutdown.patch) | Shuts the XR session down in order (spaces, session, instance; render threads before the GUI), the cause of the crash on quitting. |
 | [`08-render-cleanups.patch`](../patches/08-render-cleanups.patch) | Removes two sources of log noise: mipmap requests on depth-stencil textures (about 60 OpenGL errors a second) and lookups of two GUI shaders that don't exist. |
 | [`09-depth-stencil-copy.patch`](../patches/09-depth-stencil-copy.patch) | On SteamOS 0.5 the game crashed inside the graphics driver wherever transparent objects were in view. The trigger is a depth-only copy of a packed depth-stencil buffer before the transparent pass; the patch copies depth and stencil together. See [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md#the-transparent-pass-crash-on-steamos-05). |
+| [`10-bench-level-head.patch`](../patches/10-bench-level-head.patch) | A measuring aid, off unless `OPENMW_VR_LEVEL_HEAD` is set: the head is taken as level and no message that hides the world is shown, so that [`scripts/bench.sh`](BENCH.md) can measure with nobody in the headset. |
+| [`11-skip-unused-opaque-depth-copy.patch`](../patches/11-skip-unused-opaque-depth-copy.patch) | The engine copied the whole depth buffer in the middle of every frame for effects that are off by default; on the Frame's tile-based GPU that cost a third of a frame's GPU time among trees. It is copied only when something reads it. See [PERFORMANCE.md](PERFORMANCE.md#after-120-a-sharper-picture). |
+| [`12-draw-into-the-runtime-image.patch`](../patches/12-draw-into-the-runtime-image.patch) | Each eye's finished picture is drawn straight into the image SteamVR hands out, where it was drawn into a buffer and copied: one full-size pass per eye less in every frame. |
+| [`13-vr-menu-textures-without-multisampling.patch`](../patches/13-vr-menu-textures-without-multisampling.patch) | The VR menu layers asked for "1 sample", which made the driver draw the HUD's texture multisampled and resolve it in every frame. See [PERFORMANCE.md](PERFORMANCE.md#what-the-gpu-does-in-a-frame). |
 
 Patches 05 to 08 include work ported from [astromaddie's fork](https://github.com/astromaddie/openmw-vr-steam-frame);
 each patch file says which of its commits it came from.
@@ -158,7 +162,9 @@ less likely:
 - **A new release of these scripts:** update the checkout, run `scripts/build.sh`, then
   **`scripts/setup.sh` again**. `setup.sh` rewrites the launcher, and from release 1.2.0 the launcher is
   what loads the library that stops the graphics driver's trace markers: with a launcher written by an
-  earlier release the game still runs at half the frame rate. Your settings and saves are left alone.
+  earlier release the game still runs at half the frame rate. From release 1.3.0 it also sets the
+  graphics driver's tuner, without which the larger picture of that release misses frames outdoors.
+  Your settings and saves are left alone.
 - **A new OpenMW-VR release:** `REF=<new tag> scripts/build.sh`. The script switches the checkout,
   re-applies the patches and rebuilds what changed. A patch that no longer applies stops the build;
   check whether upstream fixed that issue and drop or refresh the patch.

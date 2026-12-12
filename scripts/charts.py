@@ -4,9 +4,9 @@ and a dark version (GitHub shows the one that matches the reader's theme).
 
   scripts/charts.py            writes docs/images/chart-*.svg
 
-The numbers are the measurements of 2026-12-11 recorded in docs/PERFORMANCE.md (bench series 04, 08 and
-the check of the installed 1.2.0 package); they are written out below, so the charts change only when
-this file does. No dependencies beyond Python 3.
+The numbers are the measurements of 2026-12-11 and 12 recorded in docs/PERFORMANCE.md (bench series 04,
+08, 10 and 20 to 23, and the check of the installed 1.2.0 package); they are written out below, so the
+charts change only when this file does. No dependencies beyond Python 3.
 """
 import os
 
@@ -167,7 +167,43 @@ def reprojection_by_rate(theme):
     return s.save("reprojection-by-rate", theme)
 
 
+def gpu_frame_time(theme):
+    """One bar per step of 2026-12-12: what a frame costs the GPU among the trees outside Pelagiad at 72 Hz,
+    from the graphics driver's own record (bench series 20, 21 and 23). The first three bars are at
+    1920x1920 per eye, the last at the panels' 2160x2160, which is what release 1.3.0 ships. The line marks
+    where SteamVR starts to fill in frames: 3-5% of them at 8.7 ms, 13-43% at 9.2 to 9.5 ms."""
+    rows = [("Before", 8.7, "blue_soft"), ("Two idle passes removed", 8.0, "blue_soft"),
+            ("The driver draws the scene directly", 5.9, "blue_soft"), ("The same at 2160×2160", 6.8, "blue")]
+    s = Svg(760, 292, theme, "GPU time of a frame, among the trees outside Pelagiad",
+            ["What the game's drawing costs the GPU per frame at 72 Hz, by the graphics driver's own record.",
+             "Lower is better."],
+            "Among the trees outside Pelagiad a frame took the GPU 8.7 ms at 1920×1920 per eye; 8.0 ms with two "
+            "idle passes removed; 5.9 ms with the driver drawing the scene directly; and 6.8 ms at the panels' "
+            "own 2160×2160, as release 1.3.0 ships. Beyond about 9 ms SteamVR has to fill in frames.")
+    x0, x1, y = 258, 706, 134
+    scale = (x1 - x0) / 10.0
+    legend = s.swatch(24, 100, "blue_soft", "1920×1920 per eye")
+    s.swatch(legend, 100, "blue", "2160×2160, the panels' own (release 1.3.0)")
+    bottom = y + 30 * len(rows) - 8
+    for tick in range(0, 11, 2):
+        s.line(x0 + tick * scale, y - 10, x0 + tick * scale, bottom, "axis" if tick == 0 else "grid")
+        s.text(x0 + tick * scale, bottom + 16, str(tick), size=11, color="ink2", anchor="middle")
+    s.text(x1, bottom + 34, "milliseconds of GPU time per frame", size=11, color="ink2", anchor="end")
+    limit = x0 + 9.0 * scale
+    s.line(limit, y - 22, limit, bottom, "axis")
+    s.text(limit - 6, y - 14, "about 9 ms: beyond this, frames arrive late", size=11, color="ink2", anchor="end")
+    for i, (name, value, color) in enumerate(rows):
+        top = y + 30 * i
+        s.text(24, top + 11, name)
+        s.bar(x0, top, value * scale, 14, color)
+        label_x = x0 + value * scale + 8
+        if limit - 30 < label_x < limit + 4:       # a value that would sit on the 9 ms line goes past it
+            label_x = limit + 7
+        s.text(label_x, top + 12, "%.1f" % value, size=12, weight=600)
+    return s.save("gpu-frame-time", theme)
+
+
 if __name__ == "__main__":
     for theme in THEMES:
-        for chart in (frames_delivered, cpu_per_thread, reprojection_by_rate):
+        for chart in (frames_delivered, cpu_per_thread, reprojection_by_rate, gpu_frame_time):
             print(os.path.relpath(chart(theme)))

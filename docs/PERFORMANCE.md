@@ -5,8 +5,8 @@ filling in the other frames. In December 2026 two causes were found, neither of 
 the graphics driver wrote a trace marker into the kernel at every draw call, and the engine drew every
 transparent object twice for a feature nobody uses by default. With both stopped, the game keeps
 SteamVR's 72 Hz in every place we measured, with between none and a tenth of the frames reprojected. A
-day later the GPU's time was itemised, and release 1.3.0 (in preparation) draws each eye at the panels'
-own 2160×2160 with next to nothing reprojected. This page has the measurements, how they were made, and
+day later the GPU's time was itemised, and release 1.3.0 draws each eye at the panels' own 2160×2160
+with next to nothing reprojected. This page has the measurements, how they were made, and
 what is planned next.
 
 ## Where it stands
@@ -184,8 +184,9 @@ difference. The copy was also the anti-aliasing crash: on a multisampled buffer 
 Mesa's Zink does not survive. Without it the game runs with anti-aliasing, at a price nobody should pay
 here (2× reprojects half the frames among the trees).
 
-**The new defaults.** [`config/game-settings.cfg`](../config/game-settings.cfg) now also sets 1920×1920
-per eye, trilinear texture filtering and 16× anisotropy. With patch 11 (series 15 to 17):
+**The defaults of that evening.** [`config/game-settings.cfg`](../config/game-settings.cfg) was given
+1920×1920 per eye (2160×2160 since the next day), trilinear texture filtering and 16× anisotropy. With
+patch 11 (series 15 to 17):
 
 | Place | Performance profile | Balanced profile |
 |---|---|---|
@@ -198,8 +199,9 @@ That is 23% more pixels than release 1.2.0 draws, at the reprojection 1.2.0 has.
 step and is fine in towns (1% on Balmora's street); among trees it is not (11%). A player's own
 `settings.cfg` still decides: with the four values set to `auto` there, the game drew 1728×1728 again.
 
-The sharper default is a choice for 72 Hz. At 90 Hz the shore at Seyda Neen, which holds at 1728×1728 (1%),
-reprojects 22% at 1920×1920: whoever sets the game up for 90 Hz should go back to `auto`.
+The sharper default was a choice for 72 Hz. At 90 Hz the shore at Seyda Neen, which held at 1728×1728
+(1%), reprojected 22% at 1920×1920. (That was before the driver drew the scene directly:
+[since then](#tiled-or-direct) 90 Hz works at 1920×1920.)
 
 **Tried and dropped.** The engine also leaves the scene's framebuffer once per eye to clear a small
 "distortion" texture; skipping that changed nothing measurable (series 14). A guess that the cost jumps
@@ -218,7 +220,7 @@ patch 11.
 | Place, size per eye | GPU time of a frame | Reprojected |
 |---|---|---|
 | Trees outside Pelagiad, 1728×1728 | 8.0 ms | 2% |
-| The same, 1920×1920 (the default) | 8.7 ms | 3–5% |
+| The same, 1920×1920 (the default at the time) | 8.7 ms | 3–5% |
 | The same, 2048×2048 | 9.5 ms | 43% |
 | Balmora's riverside street, 1920×1920 | 7.5 ms | 3% |
 
@@ -293,7 +295,7 @@ value already in the environment is kept. SteamVR dropped no frame in any of the
 What a bench cannot show: SteamVR's compositor has to interrupt the game's drawing at every refresh, and
 it can do that between tiles more finely than inside one long pass. Some of the tuner's options exist
 (by their names) to keep that interruption prompt. Whether the picture stays as steady under the head
-with direct passes of 2 to 3 ms was for a session in the headset to judge, and the first one found
+with direct passes of 2 to 3 ms was for sessions in the headset to judge, and the first three found
 nothing wrong: [see below](#next-steps).
 
 <picture>
@@ -320,9 +322,20 @@ overridden):
 The same trees at 2160×2160 with the driver's default tuner: 9.2 ms and 13–26% reprojected.
 
 So the default size is now the panels' own: 2160×2160 per eye, half as many pixels again as release
-1.2.0 draws (56% more), at its reprojection. In SteamOS's Balanced profile it is the same: nothing
-reprojected among the trees, in Suran, on the shore and in Balmora (series 24). 90 Hz has become a real
-choice at 1920×1920: clean in towns and on open ground, 2–4% among trees, where it was 43%.
+1.2.0 draws (56% more), at its reprojection. In SteamOS's Balanced profile it is the same in the four
+places tried: nothing reprojected among the trees, in Suran, on the shore and in Balmora (series 24).
+The Powersave profile was not measured. 90 Hz has become a choice at 1920×1920: standing still, nothing reprojected on Balmora's
+street and on the shore and 4% among trees (one run each), where release 1.2.0 had 7%, 17% and 14–28%.
+What somebody who had set 90 Hz under 1.2.0 gets on updating, 90 Hz at 2160×2160, was not measured; `setup.sh` tells them to choose.
+
+All of these runs were traced, and tracing is not free: among the trees the same configuration read 2%
+untraced and 3–5% traced the day before.
+
+**Played** (2026-12-12, a test package with this engine and these settings, SteamVR's count over each
+session, loading screens included): three minutes at 72 Hz, 0.8% of the refreshes reprojected and 2
+dropped; six minutes at 72 Hz in and around Balmora, indoors and out, 2.6% and 7; eight minutes at 90 Hz
+and 1920×1920 from the Ascadian Isles to Balmora, 6.7% and none. A played session costs more than a
+view held still: the world loads as one walks.
 
 ## Setting the refresh rate
 
@@ -368,8 +381,9 @@ Series 07, above, ran the ones that matter again with the markers off.
 
 With multiview, both eyes are drawn in one pass, which halves the draw calls. It needs an OpenSceneGraph
 that has it; upstream's Windows VR releases use a 3.6.5 with multiview merged (commit `0a40582d5`). The
-`multiview` branch of this repository builds against that (patch 12 there) and adds a fix of its own
-(patch 13). It is not on `optimizations` yet: it waits for a look in the headset.
+`multiview` branch of this repository builds against that (one patch there) and adds a fix of its own
+(a second; they are not the patches 12 and 13 of the release, which came later). It is not in the
+release: it waits for a look in the headset.
 
 - **It crashed in release 1.2.0's time** (five runs of series 04, a few seconds after the world appeared).
   The suspect was the copy of the opaque depth buffer, which with multiview is made layer by layer and
@@ -377,7 +391,7 @@ that has it; upstream's Windows VR releases use a 3.6.5 with multiview merged (c
   removed from the ordinary path. Patch 13 copies stencil along with depth there, and
   [patch 11](../patches/11-skip-unused-opaque-depth-copy.patch) stops making the copy by default at all.
 - **With both it runs** (series 18, ten runs, 72 and 90 Hz, no crash), also with post-processing switched
-  on, which brings the copy back. Whether patch 13 is needed on top of patch 11 was not separated.
+  on, which brings the copy back. Whether that second patch is needed on top of patch 11 was not separated.
 - **What it buys** at this build's defaults (1920×1920, 72 Hz), multiview off against on:
 
   | | Off | On |
@@ -462,17 +476,16 @@ object; anisotropic filtering 4×.
 
 ## Next steps
 
-Release 1.2.0 is the configuration of the first sections. What the two sections on
+Release 1.2.0 is the configuration of the first sections; release 1.3.0 is what the two sections on
 [the picture](#after-120-a-sharper-picture) and on [the GPU's frame](#what-the-gpu-does-in-a-frame)
-describe is on the `optimizations` branch for 1.3.0.
+describe.
 
-- **In the headset.** Everything for 1.3.0 was measured with nobody wearing it, and then played: on
-  2026-12-12 a session of a little over three minutes with the test package and a save loaded. It ran
-  very well and looked clearly better than 1.2.0. Nothing was reported of the things only a wearer can
-  judge: the picture under the head with the scene drawn in two long passes, the HUD and the menus
-  without multisampling. SteamVR counted 109 reprojected refreshes in 14,253 (0.8%) and 2 dropped.
-  Still owed: a longer session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`, and
-  one at 90 Hz.
+- **In the headset.** Everything for 1.3.0 was measured with nobody wearing it, and then
+  [played three times](#tiled-or-direct) on 2026-12-12. It ran very well and looked clearly better than
+  1.2.0, and nothing was reported of the things only a wearer can judge: the picture under the head with
+  the scene drawn in two long passes, the HUD and the menus without multisampling. Of 90 Hz at 1920×1920
+  and 72 Hz at 2160×2160, the second was preferred. Still owed: a longer session on the
+  [bench route](BENCH.md), recorded with `scripts/measure.sh`.
 
 What is left after that, in the order the measurements suggest. Among the trees at 2160×2160 a frame
 takes 6.8 ms of the 9 or so there are at 72 Hz:

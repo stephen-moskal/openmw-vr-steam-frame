@@ -1,14 +1,14 @@
 # Changelog
 
-## 1.3.0 (in preparation)
+## 1.3.0 (2026-12-12)
 
 ### The panels' full resolution, at the frame rate of 1.2.0
 
 - Each eye is drawn at the panels' own 2160×2160, where 1.2.0 drew SteamVR's recommended 1728×1728: half
   as many pixels again. Textures are filtered trilinearly with 16× anisotropy, which shows on the ground
   ahead of you. These are defaults in the `settings.cfg` shipped next to the game; your own
-  `settings.cfg` overrides them (set the four `[VR] ... eye resolution` values to `auto` for SteamVR's
-  size).
+  `settings.cfg` overrides them. The size no longer follows SteamVR's resolution setting for the game
+  unless you set the four `[VR] ... eye resolution` values to `auto` (the README has the lines).
 - What pays for it:
   - The graphics driver is asked to measure which of its two ways of drawing is faster for each render
     pass, and then draws the game's scene directly, not tile by tile: a quarter less GPU time. The
@@ -18,18 +18,38 @@
   - Two passes that did nothing are gone from every frame: each eye's finished picture is drawn straight
     into SteamVR's image, where it used to be drawn into a buffer and copied (patch 12), and the HUD's
     and the menus' textures are no longer drawn with multisampling they had by accident (patch 13).
-- Measured unattended at 72 Hz, as shipped: no frame reprojected in Balmora, Vivec, Ald-ruhn, Sadrith
-  Mora, Caldera, Suran, Seyda Neen and Pelagiad, and 0–1% among the trees outside Pelagiad. A frame
-  there takes the GPU 6.8 ms at 2160×2160 where it took 8.0 at 1728×1728 the evening before.
-- 90 Hz has become a real choice: at 1920×1920 nothing is reprojected in towns and on open ground, 2–4%
-  among trees (43% before). 72 Hz stays the default. For 90 Hz run `setup.sh --refresh-rate 90` and set
-  the four eye-resolution values to 1920 in your own `settings.cfg`.
-- The game no longer crashes with anti-aliasing switched on (the crash was in the depth copy). It is
-  still too slow to recommend.
+- Measured unattended at 72 Hz with a build of the same engine and these settings: no frame reprojected in
+  Balmora, Vivec, Ald-ruhn, Sadrith Mora, Caldera, Suran, Seyda Neen and Pelagiad, and 0–1% among the
+  trees outside Pelagiad. A frame there takes the GPU 6.8 ms at 2160×2160 where it took 8.0 at 1728×1728
+  the evening before.
+- Played on a headset with a test package of the same engine and settings: three minutes and six
+  minutes at 72 Hz (0.8% and 2.6% of the refreshes reprojected over the session, by SteamVR's count; 2
+  and 7 dropped) and eight minutes at 90 Hz (below). It ran very well and looked clearly better than
+  1.2.0.
+- 90 Hz has become a choice, at 1920×1920 per eye: standing still, nothing reprojected on a street in
+  Balmora and on the shore at Seyda Neen and 4% among trees, where release 1.2.0 had 1–7% and 14–37%;
+  over a played eight minutes from the Ascadian Isles to Balmora, 6.7%. 72 Hz stays the default. For
+  90 Hz run `setup.sh --refresh-rate 90` and set the four eye-resolution values to 1920 (it prints the
+  lines). **If you had set 90 Hz under 1.2.0, SteamVR still has it**, and this release's 2160×2160 is
+  for 72 Hz: `setup.sh` tells you so and what to do. That combination, 90 Hz at 2160×2160, was not measured.
+- The game no longer crashes with anti-aliasing switched on, as long as nothing brings the depth copy
+  back (soft particles, post-processing, the transparent postpass). It is still too slow to recommend.
+- `setup.sh` no longer adds the Steam shortcut when no Steam client is running (it says so and stops):
+  handing Steam something then starts a second Steam, which on the Frame can end with SteamOS resetting
+  the first.
 
-Play-tested on 2026-12-12 with a package built from the `optimizations` branch: it ran very well and
-looked clearly better than 1.2.0 (0.8% of the refreshes reprojected over the session, by SteamVR's
-count).
+### For measuring
+
+- `scripts/bench.sh` can have the graphics driver write down every render pass with the GPU's own clock
+  (`gputrace=1`), and `scripts/benchtool.py gputrace` itemises a frame from it. The report has the
+  frame's GPU time and SteamVR's dropped frames, and calls out a run in which no world was on screen.
+- The script is safer to leave alone with a headset: it starts nothing unless the session's Steam is
+  running and is the one the series began with, ends a series at the first run that does not start, ends
+  an unattended one when somebody puts the headset on, cannot be interrupted while it puts your settings
+  back, and leaves a launcher that is harmless if the script dies. `bench.sh --restore` puts back what a
+  series saved. See [docs/BENCH.md](docs/BENCH.md).
+- With `OPENMW_VR_LEVEL_HEAD` set, the game also shows no message that hides the world until somebody
+  answers it (patch 10).
 
 ## 1.2.0 (2026-12-11)
 

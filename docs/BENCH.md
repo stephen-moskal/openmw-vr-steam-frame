@@ -28,7 +28,9 @@ another place ([`config/bench/places`](../config/bench/places/README.md) has fil
 warning: look at a screenshot of the view before trusting the name), and `LD_PRELOAD=` starts it without the
 [trace-marker library](PERFORMANCE.md#what-held-the-game-at-half-rate) the launcher normally loads; the
 fourth column sets the refresh rate (`preferredRefreshRate=90`) or the resolution
-(`resolutionOverride=2064`) SteamVR gives the game. The launcher the script writes for a run sets the
+(`resolutionOverride=2064`) SteamVR gives the game; the game follows that resolution only when its own
+eye resolution is `auto`, which since 1.3.0 a run has to ask for (`VR/left eye resolution x=auto` and
+its three siblings, or a number there). The launcher the script writes for a run sets the
 graphics driver's tuner as the real launcher does since 1.3.0 (`TU_AUTOTUNE_ALGO=profiled`);
 `TU_AUTOTUNE_ALGO=bandwidth` in a run's environment column gives the driver's own default back. Each run
 takes a little over a minute. Always include
@@ -41,10 +43,18 @@ window closes: once in well over a hundred unattended starts and exits. When it 
 script went on to its next run with Steam down, and its launch command started a second Steam; SteamOS
 took the first one's failure to start for a broken installation and reset it, and the headset asked to
 be restarted ([the whole story](TECHNICAL-NOTES.md#a-second-steam-and-steamos-resetting-the-first)).
-Since then the script starts nothing unless the session's Steam is running and ends the series at the
-first run that does not start. An unattended series also ends when the headset stays out of standby,
-which is somebody wearing it: say when a series runs and when it ends, and leave the headset alone
-until then.
+Since then the script starts nothing unless the session's Steam is running and is the one the series
+began with (the same Steam, SteamVR and compositor processes), and ends the series at the first run that
+does not start. An unattended series also ends when the headset stays out of standby, which is somebody
+wearing it: say when a series runs and when it ends, and leave the headset alone until then. The script
+cannot be interrupted while it puts things back; if it is killed outright, the launcher it left starts
+the game with yours, the next series refuses to start, and `bench.sh --restore <that series' folder>`
+puts your settings, the launcher and SteamVR's settings back. [`tests/bench.test.sh`](../tests/bench.test.sh)
+runs these paths against stand-ins.
+
+A series can also measure nothing without anything being wrong with the game: SteamVR gives an
+unattended start no focus while one of Steam's own menus holds it (the runs then end as "headset not
+worn"). Closing the menu in the headset releases it; hiding the dashboard from the command line does not.
 
 The table at the end comes from five sources:
 
@@ -82,8 +92,9 @@ scripts/benchtool.py gputrace <run directory> --window 30
 
 breaks the frame down by kind of render pass: how many, how long, how many draw calls, tiled or drawn
 directly, what was cleared, loaded and stored, what the driver did between passes, and where it gave up
-tiling or its coarse depth test and why. The names are the driver's. In the runs made so far, tracing
-did not change the reprojection count. This is how
+tiling or its coarse depth test and why. The names are the driver's. Tracing is not free: among the
+trees the same configuration reprojected 2% untraced and 3–5% traced, so compare traced runs with traced
+runs. This is how
 [the frame's cost was itemised](PERFORMANCE.md#what-the-gpu-does-in-a-frame); the driver's other
 switches (`TU_DEBUG=...`, `TU_AUTOTUNE_ALGO=...`) go in the same column.
 

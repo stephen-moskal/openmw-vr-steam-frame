@@ -16,12 +16,9 @@ is the first install we know of.
 
 ## Status (2026-12-12)
 
-**Playable, at the display's own rate since release 1.2.0, and at the panels' full resolution in the
-coming release 1.3.0.** You can start a new game or load a save, walk around, fight, use the VR menus
-with the laser pointer, and quit back to SteamVR.
-
-Release 1.3.0 is being prepared on the `optimizations` branch: what this page says of 1.3.0 is in a build
-from that branch and not in the 1.2.0 download yet.
+**Playable, at the display's own rate since release 1.2.0 and at the panels' full resolution since
+release 1.3.0.** You can start a new game or load a save, walk around, fight, use the VR menus with the
+laser pointer, and quit back to SteamVR.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/chart-frames-delivered-dark.svg">
@@ -48,12 +45,13 @@ draws the game's scene directly, not tile by tile, which takes a quarter less GP
 longer copies the whole depth buffer in the middle of every frame for effects that are off. And two
 passes that did nothing are gone from every frame.
 
-| | Release 1.2.0 | Release 1.3.0 (in preparation) |
+| | Release 1.2.0 | Release 1.3.0 |
 |---|---|---|
 | Each eye | 1728×1728, SteamVR's recommendation | 2160×2160, the panels' own |
 | Frames SteamVR had to fill in at 72 Hz, among the trees outside Pelagiad | 2–5% | 0–1% |
 | The same, standing in eight towns | 0–1% | 0% |
-| At 90 Hz | 1–7% in towns, 17–37% outdoors | at 1920×1920: none in towns and on open ground, 2–4% among trees |
+| At 90 Hz, standing | 1–7% in two towns, 14–37% outdoors | at 1920×1920: none on a street in Balmora and on the shore at Seyda Neen, 4% among trees |
+| Over a played session | 2.9% at 72 Hz (one session) | at 72 Hz: 0.8% and 2.6% (two sessions); at 90 Hz and 1920×1920: 6.7% (one) |
 
 | Works | Needs work |
 |---|---|
@@ -66,19 +64,24 @@ passes that did nothing are gone from every frame.
 | Morrowind from any Steam library folder, with whichever expansions are installed | Soft menu text ([known issues](#known-issues)) |
 | Survives SteamOS updates that change FFmpeg or ICU (it carries its own) | |
 
-Checked for 1.3.0 (in preparation) on SteamOS 0.5.11 (build 20261201.6121205):
+Checked for 1.3.0 on SteamOS 0.5.11 (build 20261201.6121205):
 
-- Over SSH, headset not worn, with [`scripts/bench.sh`](docs/BENCH.md) and the graphics driver's own
-  record of every frame: the configuration as it ships (2160×2160 per eye, the launcher `setup.sh`
-  writes) in ten places at 72 Hz. Nothing reprojected in Balmora, Vivec, Ald-ruhn, Sadrith Mora, Caldera,
-  Suran, Seyda Neen and Pelagiad or on the shore, 0–1% among the trees outside Pelagiad, no frame
-  dropped; the same in SteamOS's Balanced profile. A test package unpacked next to 1.2.0 and set up with
-  its own `setup.sh`.
-- In the headset: a short session with that test package, started from the Steam library with a save
-  loaded. It ran very well and looked clearly better than 1.2.0; SteamVR counted 109 reprojected
-  refreshes in 14,253 (0.8%) and 2 dropped, and the game quit cleanly.
-- Not yet done in the headset: a longer session on the [bench route](docs/BENCH.md), 90 Hz, and the
-  left-handed layout.
+- Over SSH, headset not worn: the packaged release unpacked next to 1.2.0 and set up with its own
+  `setup.sh`; a start through Steam with the launcher that `setup.sh` wrote (the driver's tuner set and
+  the trace-marker library loaded in the game, the release's `settings.cfg` read, 2160×2160 per eye, a
+  clean exit). The tests, among them one that runs the bench's safety checks against stand-ins.
+- Measured with [`scripts/bench.sh`](docs/BENCH.md) and the graphics driver's own record of every frame,
+  from a build of the same engine with the release's settings: ten places at 72 Hz. Nothing reprojected
+  in Balmora, Vivec, Ald-ruhn, Sadrith Mora, Caldera, Suran, Seyda Neen and Pelagiad or on the shore,
+  0–1% among the trees outside Pelagiad, no frame dropped; the same in the four of them tried in SteamOS's
+  Balanced profile.
+- In the headset, with a test package of the same engine and settings, from the Steam library: three
+  sessions. Three minutes at 72 Hz (0.8% of the refreshes reprojected by SteamVR's count, 2 dropped);
+  eight minutes at 90 Hz and 1920×1920 from the Ascadian Isles to Balmora (6.7%, none dropped); six
+  minutes at 72 Hz in and around Balmora, indoors and out (2.6%, 7 dropped). It ran very well and looked
+  clearly better than 1.2.0; of the two, the full resolution at 72 Hz was preferred to 90 Hz.
+- Not yet done: a session with the 1.3.0 package itself, a longer one on the
+  [bench route](docs/BENCH.md), the left-handed layout. SteamOS's Powersave profile was not measured.
 
 Checked for 1.2.0 on the same SteamOS build:
 
@@ -137,7 +140,7 @@ From release 1.0, out of Steam's game recording, which captures the headset view
 
 ## What you need
 
-- A **Steam Frame** on SteamOS (release 1.2.0: 0.5.11, VR variant). The VR image already ships GCC, CMake,
+- A **Steam Frame** on SteamOS (release 1.3.0: 0.5.11, VR variant). The VR image already ships GCC, CMake,
   Ninja and Git, so nothing has to be installed into the read-only OS.
 - **Morrowind from Steam** (app 22320) installed on the headset. OpenMW uses its `Data Files`; the Windows
   executable is never run.
@@ -148,22 +151,24 @@ From release 1.0, out of Steam's game recording, which captures the headset view
 
 ## Install from the binary release (quick)
 
-Download `openmw-vr-steam-frame-1.2.0-aarch64.tar.xz` (33 MB) and its `.sha256` file from this repository's
+Download `openmw-vr-steam-frame-1.3.0-aarch64.tar.xz` (33 MB) and its `.sha256` file from this repository's
 [Releases page](https://github.com/stephen-moskal/openmw-vr-steam-frame/releases), or make your own with
 `scripts/package.sh` (see [Sharing a binary release](#sharing-a-binary-release)).
 
 ```sh
 # on the headset, in the directory you downloaded to
-sha256sum -c openmw-vr-steam-frame-1.2.0-aarch64.tar.xz.sha256
+sha256sum -c openmw-vr-steam-frame-1.3.0-aarch64.tar.xz.sha256
 mkdir -p ~/openmw-vr
-tar -C ~/openmw-vr -xJf openmw-vr-steam-frame-1.2.0-aarch64.tar.xz
-~/openmw-vr/openmw-vr-steam-frame-1.2.0-aarch64/setup.sh
+tar -C ~/openmw-vr -xJf openmw-vr-steam-frame-1.3.0-aarch64.tar.xz
+~/openmw-vr/openmw-vr-steam-frame-1.3.0-aarch64/setup.sh
 ```
 
-**Coming from release 1.0 or 1.1.0:** do the same. `setup.sh` points the existing **OpenMW-VR** library entry at the
-new release and leaves your saves and settings alone; your saved controller bindings gain the Frame's
-defaults the first time the game starts. You can delete `~/openmw-vr/openmw-vr-0.51-rc1-steamframe-aarch64`
-afterwards.
+**Coming from an earlier release:** do the same. `setup.sh` points the existing **OpenMW-VR** library
+entry at the new release and leaves your saves and settings alone, and it has to be run: the launcher it
+writes is part of what makes the larger picture of 1.3.0 affordable. If you had set a display rate above
+72 Hz with an earlier release, SteamVR still has it, and `setup.sh` says what to do about it (see
+[Playing](#playing)). Bindings saved by release 1.0 gain the Frame's defaults the first time the game
+starts. You can delete the older release's directory under `~/openmw-vr` afterwards.
 
 `setup.sh` refuses to continue if a library the game needs is missing on your SteamOS. The release carries
 its own FFmpeg and has ICU built in, the two libraries SteamOS updates have changed so far, so this should
@@ -226,10 +231,22 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 - Quit from the game menu (**Exit**) or with the Steam button → **Exit game**.
 - For the smoothest result, open the Steam quick menu's performance settings and pick **Performance** mode
   before launching: it lifts SteamOS's clock caps. From release 1.2.0 the game loses little in the
-  Balanced profile, and release 1.3.0 measured the same in both. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
-- From release 1.3.0 each eye is drawn at 2160×2160. To play at 90 Hz, run `setup.sh --refresh-rate 90`
-  and set the four `[VR] ... eye resolution` values to 1920 in `~/.config/openmw/settings.cfg`; set them
-  to `auto` for the size SteamVR recommends (1728×1728).
+  Balanced profile, and release 1.3.0 measured the same in both in the four places tried. See
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- From release 1.3.0 each eye is drawn at 2160×2160, whatever resolution SteamVR is set to for the
+  game. For the size SteamVR recommends (1728×1728 by default; SteamVR's own setting then decides
+  again), put this under `[VR]` in `~/.config/openmw/settings.cfg`:
+
+  ```
+  left eye resolution x = auto
+  left eye resolution y = auto
+  right eye resolution x = auto
+  right eye resolution y = auto
+  ```
+
+- To play at 90 Hz, run `setup.sh --refresh-rate 90` and put 1920 in place of `auto` in those four
+  lines (`setup.sh` prints them). Standing still that holds in towns and on open ground and misses a few
+  frames in a hundred among trees; over a played eight minutes SteamVR filled in 6.7%.
 - Steam's background recording captures the headset view; [docs/TECHNICAL-NOTES.md](docs/TECHNICAL-NOTES.md#recordings)
   shows how to turn a recording into an MP4.
 
@@ -254,7 +271,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 | Menus upside down, buttons in the wrong place, pointer misses | You built the `openmw-vr` branch instead of the `openmw-vr-0.51-rc1` tag; `build.sh` builds the tag by default |
 | `setup.sh` reports missing libraries | Release 1.0 on SteamOS 0.5: install the current release. Otherwise the binary release doesn't match your SteamOS; build from source |
 | The game runs, but no smoother than release 1.1.0 did (about half the frame rate) | The trace-marker library is not being loaded. Run the release's `setup.sh` again and check that `grep no_trace_marker ~/openmw-vr/OpenMW-VR` prints a line. The release must sit under a path without spaces or colons (`setup.sh` warns otherwise). If you set a display rate with `--refresh-rate`, go back to 72 Hz: `setup.sh --refresh-rate 72`, then start the game once |
-| After updating a source build to 1.3.0 the game stutters outdoors | The launcher is an older release's and does not set the graphics driver's tuner, while the new build draws half as many pixels again. Run `setup.sh` again and check that `grep TU_AUTOTUNE ~/openmw-vr/OpenMW-VR` prints a line. If you set 90 Hz, see [Playing](#playing) |
+| The game stutters since release 1.3.0 | 1.3.0 draws half as many pixels again and relies on three things. Check, in this order: that `grep TU_AUTOTUNE ~/openmw-vr/OpenMW-VR` prints a line (if not, the launcher is an older release's: run `setup.sh` again; after a SteamOS update, the driver may have renamed the setting); that SteamVR runs the game at 72 Hz (`setup.sh --refresh-rate 72`, then start the game once); that SteamOS is not in a power-saving profile. Then set the eye resolution to `auto` ([Playing](#playing)) |
 | A button does the wrong thing, or nothing | Check it against [docs/CONTROLS.md](docs/CONTROLS.md), then rebind it under Options → Scripts → OpenMW VR Input settings |
 | Build fails with `Killed` or runs out of memory | Rebuild with fewer jobs: `JOBS=4 scripts/build.sh` (it resumes where it stopped) |
 | Need logs | Game: `~/.config/openmw/openmw.log`. SteamVR's per-session frame timing: `scripts/measure.sh` after quitting (it reads `~/.local/share/Steam/logs/vrcompositor.txt`) |

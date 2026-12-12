@@ -316,3 +316,12 @@ Still 2026-12-11, for release 1.3.0; all of it with nobody in the headset.
 - **12-12 12:00** Seen. The test package installed next to 1.2.0 and a session from the Steam library:
   it ran very well and looked clearly better than 1.2.0. SteamVR's count for it: 109 reprojected
   refreshes in 14,253, 2 dropped.
+- **12-12 12:10–12:40** Two more sessions: 90 Hz at 1920×1920 from the Ascadian Isles to Balmora, and
+  72 Hz at full resolution in and around Balmora. Both ran well; the full resolution at 72 Hz was
+  preferred. A fresh review of everything since 1.2.0 meanwhile: nothing critical in the engine patches
+  or the defaults, and a list for the rest. The bench's Steam check could not tell the session it
+  started in from one that had just come back; putting things back could be interrupted; a 1.2.0 user
+  with 90 Hz set would land on 90 Hz at 2160×2160 unwarned; and "a third of the frame's GPU time" for
+  the depth copy was SteamVR's figure, not the frame.
+- **12-12 12:40–13:10** The fixes, each with a test first; the bench's guards got a test of their own
+  that runs against stand-ins. Release 1.3.0 built, packaged, installed and started through Steam.

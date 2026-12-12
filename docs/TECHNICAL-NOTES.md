@@ -333,10 +333,12 @@ a row, from the journal:
 
 After the restart everything was in place: the library, the login, the shortcut, the game and its saves.
 
-What follows from it: never run `steam <link>` unless a Steam client is already running;
-`scripts/bench.sh` now checks before every launch and ends the series at the first run that does not
-start. It also ends an unattended series when the headset stays out of standby, which is somebody
-wearing it.
+What follows from it: never hand Steam anything (`steam <link>`, `steamos-add-to-steam`) unless a Steam
+client is already running, and seconds after such a crash a Steam that is running is not enough: it has
+to be the one that was there before. `scripts/bench.sh` checks that before every launch, as its last
+step, and ends the series at the first run that does not start; it also ends an unattended series when
+the headset stays out of standby, which is somebody wearing it. `scripts/setup.sh` adds its shortcut
+only while Steam runs.
 
 ## Log messages you can ignore
 

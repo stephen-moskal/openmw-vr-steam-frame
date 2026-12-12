@@ -35,7 +35,9 @@ You need:
 
 **Updating from an earlier release:** unpack the new one next to the old one and run its `setup.sh`. The
 launcher then starts the new release; your saves, settings and the Steam library entry stay as they are.
-Delete the old release's directory when you are happy with the new one.
+Delete the old release's directory when you are happy with the new one. If you had set a display rate
+above 72 Hz with an earlier release, SteamVR still has it, and `setup.sh` says what to do: this release's
+larger picture is for 72 Hz ([below](#frame-rate-and-picture)).
 
 ## Frame rate and picture
 
@@ -50,14 +52,29 @@ measured it keeps that rate. Four things make it so, and each can be undone:
 - The `settings.cfg` in this directory turns off OpenMW's transparent postpass (set
   `[Post Processing] transparent postpass = true` in your own `settings.cfg` if you add post-processing
   shaders that need the depth of transparent objects).
-- The same file sets the size of each eye's picture and the texture filtering. In your own
-  `~/.config/openmw/settings.cfg`, set the four `[VR] ... eye resolution` values to `auto` for the size
-  SteamVR recommends (1728×1728), or to any number of pixels.
+- The same file sets the size of each eye's picture and the texture filtering. Your own
+  `~/.config/openmw/settings.cfg` overrides it. For the size SteamVR recommends (1728×1728 by default;
+  with these lines SteamVR's own resolution setting for the game decides again), put this under `[VR]`:
 
-`setup.sh --refresh-rate 90` makes the launcher keep SteamVR's display rate for the game at 90 Hz. At
-90 Hz set the four eye-resolution values to 1920: the game then keeps the rate in towns and on open
-ground, and misses a few frames in a hundred among trees. To go back, run `setup.sh --refresh-rate 72`
-and start the game once (72 Hz is what SteamVR uses by itself).
+  ```
+  left eye resolution x = auto
+  left eye resolution y = auto
+  right eye resolution x = auto
+  right eye resolution y = auto
+  ```
+
+  A number of pixels in place of `auto` sets the size itself.
+
+The size was measured in SteamOS's Performance and Balanced profiles. **If the game stutters**, check in
+this order: that `grep TU_AUTOTUNE ~/openmw-vr/OpenMW-VR` prints a line (if not, run `setup.sh` again);
+that SteamVR runs the game at 72 Hz; that SteamOS is not in a power-saving profile; and then set the
+four values above to `auto`.
+
+`setup.sh --refresh-rate 90` makes the launcher keep SteamVR's display rate for the game at 90 Hz, and
+names the four lines to set for it (1920 in place of `auto`): at 90 Hz the game keeps the rate with a
+picture of 1920×1920 in towns and on open ground, and misses a few frames in a hundred among trees. To
+go back, run `setup.sh --refresh-rate 72` and start the game once (72 Hz is what SteamVR uses by
+itself).
 
 ## Controls
 

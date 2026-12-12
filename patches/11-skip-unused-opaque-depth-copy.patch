@@ -5,11 +5,13 @@ second framebuffer, for each eye and in every frame. The copy is read by the pos
 depth texture, and the distortion effect that chain applies), by soft particles and by the transparent
 postpass. All three are off in this build's defaults, and then nothing reads it.
 
-On a tile-based GPU the copy is expensive out of proportion: it ends the render pass in the middle of the
-frame, and the pass has to be stored and loaded again. Measured on the Steam Frame among the trees outside
-Pelagiad (bench series 12 to 14, SteamVR's own counters): the GPU time of a frame falls from about 5.3 to
-3 ms; at 1920x1920 per eye SteamVR reprojects 2% of the frames where it was 5%, at 2048x2048 11% where it
-was 41%; at 90 Hz a hillside outside Balmora goes from 37% to 0% and the shore at Seyda Neen from 17% to 1%.
+On a tile-based GPU the copy costs more than its size suggests: it ends the render pass in the middle of
+the frame, and the pass has to be stored and loaded again. Measured on the Steam Frame among the trees
+outside Pelagiad. By SteamVR's count of the frames that arrive late (bench series 12 to 14): at 1920x1920
+per eye it reprojects 2% of the frames where it was 5%, at 2048x2048 11% where it was 41%; at 90 Hz a
+hillside outside Balmora goes from 37% to 0% and the shore at Seyda Neen from 17% to 1%. By the graphics
+driver's own record of a frame (series 20, 1920x1920): 8.7 ms of GPU time without the copy, 9.3 with it.
+(SteamVR's "scene GPU" figure fell by a third in these runs; it is not the whole frame.)
 
 With multisampling the copy is also a resolve of a multisampled depth-stencil buffer, which crashes Mesa
 27's Zink a few seconds after the world appears; without the copy the game runs with antialiasing 2 and 4
@@ -39,7 +41,7 @@ index 8d96917..f4792cf 100644
  // VR-TODO: Why this change?
          if (mTransparentDepthPostPass->mFbo[frameId] != mFbos[frameId][FBO_Primary])
 diff --git a/apps/openmw/mwrender/transparentpass.cpp b/apps/openmw/mwrender/transparentpass.cpp
-index 9eb5b94..44ae311 100644
+index 9eb5b94..ad2b6bc 100644
 --- a/apps/openmw/mwrender/transparentpass.cpp
 +++ b/apps/openmw/mwrender/transparentpass.cpp
 @@ -65,7 +65,11 @@ namespace MWRender
@@ -47,9 +49,9 @@ index 9eb5b94..44ae311 100644
              validFbo = true;
  
 -        if (!validFbo)
-+        // The copy made below costs a third of the frame's GPU time on a tile-based GPU where the scene is
-+        // heavy (it ends the render pass in the middle of the frame, and the pass has to be loaded again), and
-+        // with multisampling it crashes Mesa 27's Zink. When nothing reads the copy, draw the bin as it is.
++        // The copy made below ends the render pass in the middle of the frame. On a tile-based GPU the pass
++        // then has to be stored and loaded again, which costs frames where the scene is heavy, and with
++        // multisampling the copy crashes Mesa 27's Zink. When nothing reads the copy, draw the bin as it is.
 +        const bool copyOpaqueDepth = mPostPass || mCopyOpaqueDepth.load(std::memory_order_relaxed);
 +        if (!validFbo || !copyOpaqueDepth)
          {

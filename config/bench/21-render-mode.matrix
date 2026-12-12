@@ -3,14 +3,16 @@
 # the GPU's own memory. The driver chooses between the two per pass with a tuner that has other settings;
 # which of them gets the same result without a debug switch? Traced; trees outside Pelagiad, 1920 per eye.
 # One run has the old copy of each eye's picture into the runtime's image back (patch 12's switch).
+# The series was run at 1920 per eye, when that was the build's default and bench.sh left the tuner to the
+# driver: the rows say both now, so that it can be run again as it was.
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
-base-1               | | gputrace=1                                                           | preferredRefreshRate=72
-copy-to-image        | | gputrace=1 OPENMW_VR_COPY_TO_SWAPCHAIN=1                             | preferredRefreshRate=72
-debug-sysmem         | | gputrace=1 TU_DEBUG=sysmem                                           | preferredRefreshRate=72
-algo-profiled        | | gputrace=1 TU_AUTOTUNE_ALGO=profiled                                 | preferredRefreshRate=72
-algo-profiled-imm    | | gputrace=1 TU_AUTOTUNE_ALGO=profiled_imm                             | preferredRefreshRate=72
-algo-prefer-sysmem   | | gputrace=1 TU_AUTOTUNE_ALGO=prefer_sysmem                            | preferredRefreshRate=72
-flags-big-gmem       | | gputrace=1 TU_AUTOTUNE_FLAGS=big_gmem                                | preferredRefreshRate=72
-flags-preempt        | | gputrace=1 TU_AUTOTUNE_FLAGS=preempt_optimize                        | preferredRefreshRate=72
-profiled-preempt     | | gputrace=1 TU_AUTOTUNE_ALGO=profiled TU_AUTOTUNE_FLAGS=preempt_optimize | preferredRefreshRate=72
-base-2               | | gputrace=1                                                           | preferredRefreshRate=72
+base-1               | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth                                | preferredRefreshRate=72
+copy-to-image        | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth OPENMW_VR_COPY_TO_SWAPCHAIN=1  | preferredRefreshRate=72
+debug-sysmem         | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth TU_DEBUG=sysmem                                           | preferredRefreshRate=72
+algo-profiled        | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=profiled                                 | preferredRefreshRate=72
+algo-profiled-imm    | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=profiled_imm                             | preferredRefreshRate=72
+algo-prefer-sysmem   | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=prefer_sysmem                            | preferredRefreshRate=72
+flags-big-gmem       | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth TU_AUTOTUNE_FLAGS=big_gmem                                | preferredRefreshRate=72
+flags-preempt        | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth TU_AUTOTUNE_FLAGS=preempt_optimize                        | preferredRefreshRate=72
+profiled-preempt     | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=profiled TU_AUTOTUNE_FLAGS=preempt_optimize | preferredRefreshRate=72
+base-2               | VR/left eye resolution x=1920; VR/left eye resolution y=1920; VR/right eye resolution x=1920; VR/right eye resolution y=1920 | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth                                | preferredRefreshRate=72

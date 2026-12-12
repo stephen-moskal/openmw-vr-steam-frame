@@ -36,7 +36,8 @@ turns the world upside down. The real problem was the branch's GUI flip above.
 [`experiment-fewer-frame-interruptions.patch`](experiment-fewer-frame-interruptions.patch) adds two
 environment variables that each switch off one of the engine's mid-frame detours, to measure what they cost
 on the Frame's tile-based GPU (bench series 12 to 14): `OPENMW_SKIP_OPAQUE_DEPTH_COPY` and
-`OPENMW_SKIP_DISTORTION_PASS`. The depth copy turned out to cost a third of the frame's GPU time among
-trees; the distortion pass, nothing measurable. [Patch 11](../../patches/11-skip-unused-opaque-depth-copy.patch)
+`OPENMW_SKIP_DISTORTION_PASS`. The depth copy turned out to decide whether frames arrive in time among
+trees (and to cost a third by SteamVR's figure, which is not the whole frame: the driver's own record,
+later, put it at 0.6 ms of a frame's 8.7); the distortion pass, nothing measurable. [Patch 11](../../patches/11-skip-unused-opaque-depth-copy.patch)
 replaces the first switch with a real condition (the copy is made when something reads it), and the second
 was dropped. Applies to the pinned tag after patches 01 to 10, in place of patch 11.

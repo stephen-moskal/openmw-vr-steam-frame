@@ -1,4 +1,4 @@
-# Series 18: multiview (both eyes in one pass), with a build from the multiview branch (patches 12 and 13).
+# Series 18: multiview (both eyes in one pass), with a build from the multiview branch (its two patches, numbered 12 and 13 at the time).
 # The build's own defaults apply (1920 per eye, patch 11). Trees outside Pelagiad unless a place is named.
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
 off-trees        | Stereo/multiview=false | | preferredRefreshRate=72

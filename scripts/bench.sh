@@ -8,6 +8,8 @@
 # nothing has to be pressed. Run it on the headset, from SSH or Konsole.
 #
 # Usage: bench.sh [--unattended] [--game DIR] [--save FILE] [--warmup SECONDS] [--measure SECONDS] MATRIX
+#        bench.sh --restore DIR     put back what the series in DIR (its output folder) saved, after a series
+#                                   that did not end cleanly: your settings.cfg, the launcher, SteamVR's settings
 #   MATRIX is a text file with one run per line (# starts a comment):
 #       label | settings.cfg overrides | environment | SteamVR's settings for the game
 #       baseline              |                                         |                     |
@@ -49,8 +51,8 @@ LAUNCHER=${LAUNCHER:-$ROOT/OpenMW-VR}
 CFG=$HOME/.config/openmw/settings.cfg
 LOG=$HOME/.config/openmw/openmw.log
 VRLOG=$HOME/.local/share/Steam/logs/vrcompositor.txt
-VRCMD=/opt/steamvr/bin/linuxarm64/vrcmd
-SAVE= WARMUP=12 MEASURE=35 MATRIX= UNATTENDED=0 GAME=
+VRCMD=${VRCMD:-/opt/steamvr/bin/linuxarm64/vrcmd}
+SAVE= WARMUP=12 MEASURE=35 MATRIX= UNATTENDED=0 GAME= RESTORE_FROM=
 FOCUS_WAIT=${BENCH_FOCUS_WAIT:-180}   # how long a run waits for the headset to be put on
 
 while [ $# -gt 0 ]; do
@@ -58,6 +60,7 @@ while [ $# -gt 0 ]; do
         --unattended) UNATTENDED=1 ;;
         --game) GAME=$2; shift ;;
         --save) SAVE=$2; shift ;;
+        --restore) RESTORE_FROM=$2; shift ;;
         --warmup) WARMUP=$2; shift ;;
         --measure) MEASURE=$2; shift ;;
         -h|--help) awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; exit 0 ;;
@@ -67,11 +70,64 @@ while [ $# -gt 0 ]; do
     shift
 done
 say() { echo "$(date '+%T') $*"; }
+# SteamVR's command-line tool, with a time limit: one that does not answer must not hold the series, or
+# the putting-back at its end, for ever.
+vr() { timeout "${VRCMD_TIMEOUT:-8}" "$VRCMD" "$@"; }
 die() { echo "bench: $*" >&2; exit 1; }
 trim() { local s=$*; s=${s#"${s%%[![:space:]]*}"}; printf '%s' "${s%"${s##*[![:space:]]}"}"; }   # no outer blanks
 
+# What a series saves before it changes anything, and how it is put back. SteamVR's settings are read
+# back afterwards: when the session itself went down they cannot be set, and then the commands to run
+# once it is up again are printed and kept in the series' folder.
+put_back() { # put_back <series folder>
+    local dir=$1 line key want now undone=
+    cp -p "$dir/settings.cfg.yours" "$CFG"
+    cp -p "$dir/launcher.yours" "$LAUNCHER"
+    while read -r line; do
+        key=${line%%=*} want=${line#*=}
+        case $key in
+            power.*)
+                vr --set-settings-bool "$key" "$want" >/dev/null 2>&1
+                case "$(vr --settings-bool "$key" 2>/dev/null | tail -n 1):$want" in
+                    *=true:1|*=false:0) ;;
+                    *) undone="$undone$VRCMD --set-settings-bool $key $want"$'\n' ;;
+                esac ;;
+            *)
+                now=
+                if [ "$want" != unset ]; then
+                    vr --set-settings-int "$key" "$want" >/dev/null 2>&1
+                elif [ -x "$dir/vrstats" ]; then
+                    "$dir/vrstats" --remove-setting "${key%.*}" "${key##*.}" 2>/dev/null
+                else    # no helper to remove a setting: the value SteamVR uses for a game it has none for
+                    want=$(vr_stock "${key##*.}"); vr --set-settings-int "$key" "$want" >/dev/null 2>&1
+                fi
+                now=$(vr --settings-int "$key" 2>/dev/null | tail -n 1 | sed -n 's/^.*=//p')
+                [ "${now:-unset}" = "$want" ] || undone="$undone$VRCMD --set-settings-int $key $want"$'\n' ;;
+        esac
+    done <"$dir/steamvr.was"
+    if [ -n "$undone" ]; then
+        printf '%s' "$undone" >"$dir/restore-by-hand.txt"
+        echo "bench: SteamVR did not take its settings back. Once it is running, run:" >&2
+        sed 's/^/    /' "$dir/restore-by-hand.txt" >&2
+    fi
+}
+vr_stock() { case $1 in preferredRefreshRate) echo 72 ;; resolutionOverride) echo 1728 ;; esac; }
+if [ -n "$RESTORE_FROM" ]; then
+    [ -f "$RESTORE_FROM/settings.cfg.yours" ] && [ -f "$RESTORE_FROM/launcher.yours" ] && [ -f "$RESTORE_FROM/steamvr.was" ] \
+        || die "'$RESTORE_FROM' is not the output folder of a series (no settings.cfg.yours, launcher.yours and steamvr.was in it)"
+    pgrep -x openmw_vr >/dev/null && die "the game is running; quit it first"
+    put_back "$RESTORE_FROM"
+    echo "put back from $RESTORE_FROM: $CFG, $LAUNCHER and SteamVR's settings"
+    exit 0
+fi
+
 [ -n "$MATRIX" ] && [ -f "$MATRIX" ] || die "give a matrix file (see --help)"
 [ -x "$LAUNCHER" ] || die "no launcher at $LAUNCHER (run setup.sh first)"
+# A series that was killed, or whose headset lost power, leaves its temporary launcher where yours was.
+# Taken for yours it would be saved, and "put back", for ever.
+if grep -q "^# Temporary launcher written by bench.sh" "$LAUNCHER"; then
+    die "the launcher at $LAUNCHER is the temporary one of a series that did not end cleanly. Put things back first: $0 --restore '$(sed -n "s/^# series: //p" "$LAUNCHER" | head -n 1)'"
+fi
 [ -f "$CFG" ] || die "no $CFG (start the game once first)"
 [ -n "$GAME" ] || GAME=$(sed -n 's/^exec "\(.*\)\/openmw_vr".*/\1/p' "$LAUNCHER")
 [ -x "$GAME/openmw_vr" ] || die "no openmw_vr in '$GAME' (give --game, or run setup.sh so the launcher names one)"
@@ -87,19 +143,33 @@ pgrep -x vrcompositor >/dev/null || die "SteamVR is not running"
 # that for a broken installation and resets it. It happened on 2026-12-12, when gamescope crashed in the
 # middle of a series and this script went on to the next run. So: nothing is launched unless the session's
 # Steam is up, and a series ends at the first run that does not start.
+# "Up" is not enough: seconds after such a crash a Steam is up again, and it is another one. The series
+# may only use the session it started in: the same Steam, the same SteamVR, the same compositor, known
+# by the main processes of their services and by the oldest process of each name.
+HAVE_STEAM_UNIT=0; systemctl --user cat steam.service >/dev/null 2>&1 && HAVE_STEAM_UNIT=1
+SESSION=
+session_now() {
+    local unit out=
+    for unit in gamescope-session steamvr steam; do
+        out="$out $unit=$(systemctl --user show -p MainPID --value "$unit.service" 2>/dev/null)"
+    done
+    echo "$out client=$(pgrep -o -u "$(id -u)" -x steam) compositor=$(pgrep -o -x vrcompositor)"
+}
 steam_up() {
     pgrep -u "$(id -u)" -x steam >/dev/null || return 1
-    if systemctl --user cat steam.service >/dev/null 2>&1; then
+    if [ "$HAVE_STEAM_UNIT" = 1 ]; then
         [ "$(systemctl --user is-active steam.service 2>/dev/null)" = active ] || return 1
     fi
+    [ -z "$SESSION" ] || [ "$(session_now)" = "$SESSION" ]
 }
 steam_up || die "Steam is not running (on the Frame: 'systemctl --user status steam.service'); restart the headset"
+SESSION=$(session_now)
 # An unattended series is for a headset nobody wears. SteamVR says so itself: activity level 3 is standby.
 # It leaves standby for about five seconds whenever a game starts or exits, hence the patience.
 standby() {
     local i
     for ((i = 0; i < 6; i++)); do
-        "$VRCMD" --stats 2>/dev/null | grep -q '"activity_level" : 3' && return 0
+        case $(vr --stats 2>/dev/null) in *'"activity_level" : 3'*) return 0 ;; esac
         sleep 2
     done
     return 1
@@ -121,12 +191,11 @@ close_dialogs() {
 # touches, what it was before: the value runs that do not name it get, and what is put back at the end.
 # "unset" stands for a key that was not there.
 declare -A VR_WAS=()
-vr_stock() { case $1 in preferredRefreshRate) echo 72 ;; resolutionOverride) echo 1728 ;; esac; }
-vr_get() { "$VRCMD" --settings-int "$APPKEY.$1" 2>/dev/null | tail -n 1 | sed -n 's/^.*=//p'; }
+vr_get() { vr --settings-int "$APPKEY.$1" 2>/dev/null | tail -n 1 | sed -n 's/^.*=//p'; }
 vr_set() { # vr_set <key> <value|unset>
-    if [ "$2" != unset ]; then "$VRCMD" --set-settings-int "$APPKEY.$1" "$2" >/dev/null 2>&1
+    if [ "$2" != unset ]; then vr --set-settings-int "$APPKEY.$1" "$2" >/dev/null 2>&1
     elif [ -n "${VRSTATS:-}" ]; then "$VRSTATS" --remove-setting "$APPKEY" "$1" 2>/dev/null
-    else "$VRCMD" --set-settings-int "$APPKEY.$1" "$(vr_stock "$1")" >/dev/null 2>&1; fi
+    else vr --set-settings-int "$APPKEY.$1" "$(vr_stock "$1")" >/dev/null 2>&1; fi
 }
 while IFS='|' read -r label _ _ vrs; do
     case $(trim "$label") in ''|\#*) continue ;; esac
@@ -150,8 +219,13 @@ VRSTATS=$OUT/vrstats
 OPENVR_LIB=/opt/steamvr/bin/linuxarm64
 g++ -O2 -I/opt/steamvr/tools/hellovr_vulkan_linux/src/openvr/headers "$SCRIPT_DIR/../tools/vrstats.cpp" \
     -L"$OPENVR_LIB" -lopenvr_api -Wl,-rpath,"$OPENVR_LIB" -o "$VRSTATS" 2>"$OUT/vrstats.build.log" || VRSTATS=
-STANDBY_WAS=
+# What SteamVR's settings were, on disk before any of them is changed: 'bench.sh --restore' reads it too.
+for key in "${!VR_WAS[@]}"; do echo "$APPKEY.$key=${VR_WAS[$key]}"; done >"$OUT/steamvr.was"
+BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 restore() {
+    # A second Ctrl-C, or the terminal going away, must not stop the putting-back half-way.
+    trap '' INT TERM HUP
+    echo "bench: putting your settings, the launcher and SteamVR's settings back (this can take half a minute)..." >&2
     # The game writes its settings when it exits: let it finish before putting yours back, or the
     # overrides of the run that was interrupted end up in your file.
     if pkill -TERM -x openmw_vr 2>/dev/null; then
@@ -159,22 +233,19 @@ restore() {
         pkill -KILL -x openmw_vr 2>/dev/null
     fi
     close_dialogs
-    cp -p "$OUT/settings.cfg.yours" "$CFG"
-    cp -p "$OUT/launcher.yours" "$LAUNCHER"
-    [ -n "$STANDBY_WAS" ] && "$VRCMD" --set-settings-bool power.pauseCompositorOnStandby "$STANDBY_WAS" >/dev/null 2>&1
-    local key; for key in "${!VR_WAS[@]}"; do vr_set "$key" "${VR_WAS[$key]}"; done
+    put_back "$OUT"
 }
 trap restore EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
 
 if [ "$UNATTENDED" = 1 ]; then
     standby || die "the headset is not in standby (is somebody wearing it?): no unattended series now"
     # vrcmd prints "<key>=true|false" and takes 1 or 0.
-    case $("$VRCMD" --settings-bool power.pauseCompositorOnStandby 2>/dev/null | tail -n 1) in
-        *=false) STANDBY_WAS=0 ;;
-        *) STANDBY_WAS=1 ;;
-    esac
-    "$VRCMD" --set-settings-bool power.pauseCompositorOnStandby 0 >/dev/null 2>&1
+    case $(vr --settings-bool power.pauseCompositorOnStandby 2>/dev/null | tail -n 1) in
+        *=false) echo "power.pauseCompositorOnStandby=0" ;;
+        *) echo "power.pauseCompositorOnStandby=1" ;;
+    esac >>"$OUT/steamvr.was"
+    vr --set-settings-bool power.pauseCompositorOnStandby 0 >/dev/null 2>&1
 fi
 runs=$(grep -c -v -E '^\s*(#|$)' "$MATRIX")
 say "bench: $runs runs of about $((WARMUP + MEASURE + 30)) s each, save $(basename "$SAVE"), output $OUT"
@@ -230,6 +301,10 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     {
         echo '#!/bin/bash'
         echo "# Temporary launcher written by bench.sh; the original is restored when the bench ends."
+        echo "# series: $OUT"
+        # Without its bench (killed, or the headset lost power) this must not start a measuring run for
+        # whoever opens the game from the library: it starts the game with your launcher.
+        echo "[ \"\$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)\" = '$BOOT' ] && kill -0 $$ 2>/dev/null || exec '$OUT/launcher.yours' \"\$@\""
         echo 'export OPENMW_DISABLE_CRASH_CATCHER=1'
         echo "export OPENMW_OSG_STATS_FILE='$run/frames.osgstats' OPENMW_OSG_STATS_LIST=times"
         [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
@@ -242,6 +317,7 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
         for e in $envs; do case $e in game=*|console=*|gputrace=*) ;; *) echo "export $e" ;; esac; done
         echo "exec '$game/openmw_vr' --load-savegame '$SAVE'${console:+ --script-run '$console'}"
     } >"$LAUNCHER"
+    cp "$LAUNCHER" "$run/launcher.txt"
     : >"$LOG"   # so that nothing from the previous run is read as this one's
     for key in "${!VR_WAS[@]}"; do
         value=${VR_WAS[$key]}
@@ -251,10 +327,11 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     done >"$run/steamvr-settings.txt"
 
     say "run $n/$runs: $label${overrides:+  [$overrides]}${envs:+  [$envs]}${vrs:+  [SteamVR: $vrs]}"
-    if ! steam_up; then
-        stopped="Steam is no longer running"
-    elif [ "$UNATTENDED" = 1 ] && ! standby; then
+    # The check on Steam comes last, with nothing between it and the launch.
+    if [ "$UNATTENDED" = 1 ] && ! standby; then
         stopped="the headset left standby (somebody put it on?)"
+    elif ! steam_up; then
+        stopped="Steam is not running, or the session is not the one this series started in"
     fi
     if [ -n "$stopped" ]; then
         echo "not run: $stopped" >"$run/result.txt"
@@ -274,7 +351,7 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
         if ! focused; then
             # Ten seconds after a game exits SteamVR shows its dashboard, and a game started after that
             # stays behind it (visible, not focused) until the dashboard goes.
-            "$VRCMD" --hidedashboard >/dev/null 2>&1
+            vr --hidedashboard >/dev/null 2>&1
             wait_for 6 focused
         fi
         if ! focused; then
@@ -328,4 +405,5 @@ for key in "${!VR_WAS[@]}"; do
         echo "note: SteamVR's $key for the game was not set; it is left at $(vr_stock "$key")."
     fi
 done
+[ -z "$stopped" ] || exit 3      # the series ended before its last run
 exit 0

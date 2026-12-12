@@ -152,6 +152,9 @@ EOF
 fi
 
 mkdir -p "$(dirname "$LAUNCHER")"
+# The display rate the launcher being replaced kept in SteamVR, if it kept one: SteamVR goes on using it.
+OLD_RATE=
+[ -f "$LAUNCHER" ] && OLD_RATE=$(sed -n 's/.*--set-settings-int "\$key" \([0-9][0-9]*\) .*/\1/p' "$LAUNCHER" | head -n 1)
 cat >"$LAUNCHER" <<EOF
 #!/bin/bash
 # OpenMW-VR launcher for the Steam Frame; the Steam shortcut runs this.
@@ -189,13 +192,40 @@ EOF
 chmod +x "$LAUNCHER"
 echo "launcher: $LAUNCHER -> $OPENMW_DIR/openmw_vr"
 
+# This release draws each eye at 2160x2160 (the settings.cfg next to the game), which the game keeps at
+# 72 Hz. At a higher display rate it has to draw less.
+eye_lines() { printf '    left eye resolution x = 1920\n    left eye resolution y = 1920\n    right eye resolution x = 1920\n    right eye resolution y = 1920\n'; }
+if [ "$REFRESH_RATE" -gt 72 ]; then
+    echo
+    echo "At $REFRESH_RATE Hz, draw each eye smaller than this release's 2160x2160, which is for 72 Hz. In"
+    echo "$CFG_DIR/settings.cfg, under [VR]:"
+    eye_lines
+elif [ "$REFRESH_RATE" = 0 ] && [ -n "$OLD_RATE" ] && [ "$OLD_RATE" -gt 72 ]; then
+    echo
+    echo "The launcher this replaces kept SteamVR's display rate for the game at $OLD_RATE Hz, and SteamVR still has"
+    echo "that rate. This release draws each eye at 2160x2160, which is for 72 Hz. Either go back to 72 Hz:"
+    echo "    $0 --refresh-rate 72      (and start the game once)"
+    echo "or keep $OLD_RATE Hz and draw each eye smaller:"
+    echo "    $0 --refresh-rate $OLD_RATE"
+    echo "and, in $CFG_DIR/settings.cfg, under [VR]:"
+    eye_lines
+fi
+
+status=0
 if [ "${ADD_TO_STEAM:-1}" = 0 ]; then
     echo "ADD_TO_STEAM=0: not adding a Steam shortcut"
 elif grep -q -a -F "\"$LAUNCHER\"" "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf 2>/dev/null; then
     echo "Steam already has a shortcut for $LAUNCHER"
+elif ! pgrep -u "$(id -u)" -x steam >/dev/null 2>&1; then
+    # Handing Steam something while no Steam client runs starts a client of its own, outside the session.
+    # On the Frame that once ended with SteamOS resetting the Steam client (docs/TECHNICAL-NOTES.md).
+    echo "Steam is not running, so the launcher was not added to your library. Everything else is set up:" >&2
+    echo "start Steam (on the Frame, restart the headset if it does not come up) and run this script again." >&2
+    status=1
 else
     # Same as Desktop Mode's "Add to Steam"; it shows up in the library as "OpenMW-VR".
     steamos-add-to-steam "$LAUNCHER"
     echo "added $LAUNCHER to Steam"
 fi
+[ "$status" = 0 ] || exit "$status"
 echo "Start OpenMW-VR from the Steam library in the headset; it is listed with non-Steam games."

@@ -24,6 +24,11 @@ cat >"$T/bin/steamos-add-to-steam" <<'S'
 #!/bin/bash
 echo "$1" >>"$HOME/added-to-steam"
 S
+# Steam is running on the made-up machine unless FAKE_NO_STEAM is set.
+cat >"$T/bin/pgrep" <<'S'
+#!/bin/bash
+case "$*" in *"-x steam") [ -z "${FAKE_NO_STEAM:-}" ] ;; *) exit 1 ;; esac
+S
 cat >"$T/game/openmw-iniimporter" <<'S'
 #!/bin/bash
 while [ $# -gt 0 ]; do case $1 in -c) cfg=$2; shift ;; esac; shift; done
@@ -165,6 +170,35 @@ run "$h" "$T/game shim" >"$T/spaced.out" 2>&1
 check "a release under a path with a space still sets up" test -x "$h/openmw-vr/OpenMW-VR"
 check "  setup says the trace-marker library cannot be loaded from there" grep -q -i "trace-marker library cannot be loaded" "$T/spaced.out"
 check "  the launcher starts the game without it" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload= args="
+
+# --- 90 Hz and this release's picture. The default size, 2160x2160 per eye, is for 72 Hz. Whoever asks for
+# a higher rate is told what to set, and so is whoever updates over a launcher that kept a higher rate:
+# SteamVR still has that rate, though the new launcher no longer asks for it.
+h=$(new_home ratenote main)
+run "$h" --refresh-rate 90 "$T/game" >"$T/ratenote.out" 2>&1
+check "setup --refresh-rate 90 names the eye resolution to set for it" grep -q "left eye resolution x = 1920" "$T/ratenote.out"
+check "  all four lines" test "$(grep -c "eye resolution [xy] = 1920" "$T/ratenote.out")" = 4
+run "$h" "$T/game" >"$T/rateupdate.out" 2>&1
+check "an update over a launcher that kept 90 Hz says SteamVR still has that rate" grep -q "SteamVR still has" "$T/rateupdate.out"
+check "  names the rate" grep -q "90 Hz" "$T/rateupdate.out"
+check "  and both ways out" test "$(grep -c -e "--refresh-rate 72" -e "--refresh-rate 90" "$T/rateupdate.out")" = 2
+run "$h" "$T/game" >"$T/rateupdate2.out" 2>&1
+check "  a second plain setup, over a launcher without a rate, says nothing of it" bash -c '! grep -q "SteamVR still has" "$1"' _ "$T/rateupdate2.out"
+h=$(new_home rate72note main)
+run "$h" --refresh-rate 72 "$T/game" >"$T/rate72.out" 2>&1
+check "setup --refresh-rate 72 has no advice about the eye resolution" bash -c '! grep -q "eye resolution" "$1"' _ "$T/rate72.out"
+run "$h" "$T/game" >"$T/rate72update.out" 2>&1
+check "  and an update over that launcher says nothing either" bash -c '! grep -q "SteamVR still has" "$1"' _ "$T/rate72update.out"
+
+# --- Steam and the shortcut. With no Steam client running, handing Steam something starts a client of its
+# own, outside the session; on the Frame that once ended with SteamOS resetting the Steam client. So the
+# shortcut is only added while Steam runs.
+h=$(new_home nosteam main)
+check "without Steam running, setup ends with an error status" bash -c '! FAKE_NO_STEAM=1 HOME="$1" PATH="$2/bin:$PATH" bash "$3" "$2/game" >"$2/nosteam.out" 2>&1' _ "$h" "$T" "$SETUP"
+check "  it did not hand Steam the launcher" test ! -e "$h/added-to-steam"
+check "  it says so, and what to do" grep -q -i "Steam is not running" "$T/nosteam.out"
+check "  everything else is in place: the launcher is written" test -x "$h/openmw-vr/OpenMW-VR"
+check "with Steam running, the same setup adds the shortcut" bash -c 'HOME="$1" PATH="$2/bin:$PATH" bash "$3" "$2/game" >/dev/null 2>&1 && test -s "$1/added-to-steam"' _ "$h" "$T" "$SETUP"
 
 # --- the launcher and the graphics driver's tuner. Mesa's Vulkan driver chooses between two ways of
 # drawing a render pass; the launcher asks it to measure both and keep the faster (docs/PERFORMANCE.md).

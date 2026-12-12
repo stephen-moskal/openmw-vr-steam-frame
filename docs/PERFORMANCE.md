@@ -19,7 +19,7 @@ because the game's frame was not ready, counted by SteamVR itself over the measu
 
 | Pelagiad, outdoors among trees, 72 Hz | Frames per second | Reprojected |
 |---|---|---|
-| As in release 1.1.0: trace markers on | 34–36 | about half (SteamVR holds the game at half rate) |
+| As in release 1.1.0: trace markers on | 34–36 | 50% (SteamVR holds the game at half rate) |
 | Trace markers off | 72 | 30–40% |
 | Trace markers off, transparent postpass off | 72 | 3–5% |
 
@@ -42,8 +42,12 @@ With both off, by place and display rate (series 08 and 09):
   reprojected 40% of the refreshes, and the share of long frames was the same at 0% and at 54%. An earlier
   version of this page concluded from those numbers that 90 Hz was the steadier rate; SteamVR's own
   counters say otherwise.
-- A played session has been recorded only at 90 Hz before the postpass was turned off (26% reprojected
-  over 6 minutes); one with the release configuration is still to come.
+- **The packaged release measures the same**: installed from its tarball, 72 frames a second with 5%
+  reprojected at Pelagiad and 0% in Vivec; the same binaries with the markers and the postpass back on,
+  36 and 50%.
+- **Played**, the release configuration looked as before and felt much smoother to the one who played
+  it. The session SteamVR recorded was short: one minute from a cave out into the Ascadian Isles, 2.9%
+  reprojected. A longer one, and the [bench route](BENCH.md), are still to be recorded.
 
 ## What held the game at half rate
 
@@ -156,7 +160,7 @@ the ordinary path. A fix is on the `multiview` branch, not yet tried.
 
 SteamVR logs a summary for each session in `~/.local/share/Steam/logs/vrcompositor.txt`;
 [`scripts/measure.sh`](../scripts/measure.sh) files it with the conditions it ran under. These are played
-sessions, with the trace markers on except in the last:
+sessions, with the trace markers on except in the last two:
 
 | Session | Clocks | Eye resolution | CPU per frame | GPU per frame | Reprojected | Game's own rate |
 |---|---|---|---|---|---|---|
@@ -166,6 +170,7 @@ sessions, with the trace markers on except in the last:
 | 2026-10-01, main menu only, headset not worn | default | — | 6.7 ms | 29.1 ms | 51% | ~35 fps |
 | 2026-12-11, release 1.1.0 on SteamOS 0.5.11, 2.7 min at Pelagiad | Performance mode | 1728×1728 | 17.0 ms | 22.9 ms | 46% | ~39 fps |
 | 2026-12-11, markers off, postpass still on, 90 Hz: 6.3 min in a cave and across the Ascadian Isles | Performance mode | 1728×1728 | 9.6 ms | 12.6 ms | 26% | ~67 fps |
+| 2026-12-11, the configuration of release 1.2.0 (72 Hz): 1 min, the same cave and its surroundings | Performance mode | 1728×1728 | 8.4 ms | 13.6 ms | 2.9% | ~70 fps |
 
 "Game's own rate" is presents minus reprojected frames, divided by the session length. What these
 sessions showed, and how it reads now:
@@ -213,10 +218,8 @@ object; anisotropic filtering 4×.
 
 ## Next steps
 
-Before release 1.2.0:
-
-1. **A played session with the release configuration** (72 Hz, markers off, postpass off), to see that
-   the unattended numbers hold up with someone walking, and that turning the postpass off shows nowhere.
+Release 1.2.0 is the configuration above. Still owed to it: a longer played session on the
+[bench route](BENCH.md), recorded with `scripts/measure.sh`.
 
 After it, in the order the measurements suggest. The GPU is now the first limit outdoors, the CPU is not:
 

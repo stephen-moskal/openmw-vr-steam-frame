@@ -17,19 +17,35 @@ is the first install we know of.
 ## Status (2026-12-11)
 
 **Playable.** You can start a new game or load a save, walk around, fight, use the VR menus with the laser
-pointer, and quit back to SteamVR. Release 1.1.0 runs on SteamOS 0.5 (release 1.0 does not) and binds the
-Frame's controllers natively; what changed is in the [changelog](CHANGELOG.md).
+pointer, and quit back to SteamVR. Release 1.2.0 keeps SteamVR's 72 Hz, where the earlier releases ran
+at half of it; release 1.1.0 made the game run on SteamOS 0.5 (release 1.0 does not) and bound the
+Frame's controllers natively. What changed is in the [changelog](CHANGELOG.md).
 
 | Works | Needs work |
 |---|---|
-| Native aarch64 build on the headset, about 35 minutes | Frame rate in release 1.1.0: about half the display rate (33–40 fps). The causes are found and fixed on the `optimizations` branch for release 1.2.0, which keeps SteamVR's 72 Hz in the places measured ([performance notes](docs/PERFORMANCE.md)) |
+| Native aarch64 build on the headset, about 35 minutes | 90 Hz: the game makes the frames but too many arrive late outdoors, so it runs at SteamVR's 72 Hz ([performance notes](docs/PERFORMANCE.md)) |
 | OpenXR through SteamVR's ARM64 runtime, OpenGL via Zink | Resolution: SteamVR picks 1440×1440 or 1728×1728 per eye (the panels are 2160×2160) |
+| Frame rate: 72 frames a second at SteamVR's 72 Hz, with none to a tenth of them reprojected in the places measured (release 1.2.0; the earlier releases ran at 36) | |
 | Head and hand tracking; every button of the Frame controllers through their own OpenXR profile ([controls](docs/CONTROLS.md)) | Menus are driven with the laser pointer only; the D-pad and sticks don't move through them |
 | VR main menu, HUD, inventory, dialogue; launching from the Steam library | To open a door or pick something up you hold the grip for the pointer first; A alone does nothing |
 | Morrowind from any Steam library folder, with whichever expansions are installed | Soft menu text ([known issues](#known-issues)) |
 | Survives SteamOS updates that change FFmpeg or ICU (it carries its own) | |
 
-Checked for 1.1.0 on SteamOS 0.5.11 (build 20261201.6121205):
+Checked for 1.2.0 on SteamOS 0.5.11 (build 20261201.6121205):
+
+- Over SSH, headset not worn: the packaged release unpacked next to 1.1.0 and set up with its own
+  `setup.sh`; a start through Steam with the launcher that wrote (the trace-marker library loaded, no
+  trace file open, the release's `settings.cfg` read, the Frame controller profile active, a clean exit);
+  the launcher's optional refresh-rate request. Measured from the installed package with
+  [`scripts/bench.sh`](docs/BENCH.md): 72 frames a second with 5% of them reprojected by SteamVR at
+  Pelagiad and none in Vivec, where the same binaries run the way 1.1.0 ran give 36 and 50%.
+- In the headset: a short play test of this configuration (the library, the postpass default, 72 Hz) on
+  the installed 1.1.0, whose engine is the one of 1.2.0 but for a patch only the bench uses. It looked as
+  before and ran much smoother.
+- Not yet done in the headset: a session with the 1.2.0 package itself, and a longer one on the
+  [bench route](docs/BENCH.md).
+
+Checked for 1.1.0 on the same SteamOS build:
 
 - Over SSH, headset not worn: a build from scratch; the packaged release unpacked into a fresh directory;
   startup with the Frame controller profile accepted and no OpenXR errors; the upgrade of bindings saved by
@@ -56,7 +72,7 @@ From Steam's game recording, which captures the headset view (SteamOS default cl
 
 ## What you need
 
-- A **Steam Frame** on SteamOS (release 1.1.0: 0.5.11, VR variant). The VR image already ships GCC, CMake,
+- A **Steam Frame** on SteamOS (release 1.2.0: 0.5.11, VR variant). The VR image already ships GCC, CMake,
   Ninja and Git, so nothing has to be installed into the read-only OS.
 - **Morrowind from Steam** (app 22320) installed on the headset. OpenMW uses its `Data Files`; the Windows
   executable is never run.
@@ -67,19 +83,19 @@ From Steam's game recording, which captures the headset view (SteamOS default cl
 
 ## Install from the binary release (quick)
 
-Download `openmw-vr-steam-frame-1.1.0-aarch64.tar.xz` (33 MB) and its `.sha256` file from this repository's
+Download `openmw-vr-steam-frame-1.2.0-aarch64.tar.xz` (33 MB) and its `.sha256` file from this repository's
 [Releases page](https://github.com/stephen-moskal/openmw-vr-steam-frame/releases), or make your own with
 `scripts/package.sh` (see [Sharing a binary release](#sharing-a-binary-release)).
 
 ```sh
 # on the headset, in the directory you downloaded to
-sha256sum -c openmw-vr-steam-frame-1.1.0-aarch64.tar.xz.sha256
+sha256sum -c openmw-vr-steam-frame-1.2.0-aarch64.tar.xz.sha256
 mkdir -p ~/openmw-vr
-tar -C ~/openmw-vr -xJf openmw-vr-steam-frame-1.1.0-aarch64.tar.xz
-~/openmw-vr/openmw-vr-steam-frame-1.1.0-aarch64/setup.sh
+tar -C ~/openmw-vr -xJf openmw-vr-steam-frame-1.2.0-aarch64.tar.xz
+~/openmw-vr/openmw-vr-steam-frame-1.2.0-aarch64/setup.sh
 ```
 
-**Coming from release 1.0:** do the same. `setup.sh` points the existing **OpenMW-VR** library entry at the
+**Coming from release 1.0 or 1.1.0:** do the same. `setup.sh` points the existing **OpenMW-VR** library entry at the
 new release and leaves your saves and settings alone; your saved controller bindings gain the Frame's
 defaults the first time the game starts. You can delete `~/openmw-vr/openmw-vr-0.51-rc1-steamframe-aarch64`
 afterwards.
@@ -148,7 +164,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 
 | Issue | Effect | Status |
 |---|---|---|
-| Releases 1.0 and 1.1.0 render at 33–40 fps | SteamOS's graphics driver writes a trace marker into the kernel at every draw call, which held the game at half the display rate; and the engine drew every transparent object twice | Fixed for release 1.2.0 by a small library the launcher loads ([`shim/no_trace_marker.c`](shim/no_trace_marker.c)) and a default setting ([`config/game-settings.cfg`](config/game-settings.cfg)); measurements and what is still open in [PERFORMANCE.md](docs/PERFORMANCE.md) |
+| Releases 1.0 and 1.1.0 render at 33–40 fps | SteamOS's graphics driver writes a trace marker into the kernel at every draw call, which held the game at half the display rate; and the engine drew every transparent object twice | Fixed in release 1.2.0 by a small library the launcher loads ([`shim/no_trace_marker.c`](shim/no_trace_marker.c)) and a default setting ([`config/game-settings.cfg`](config/game-settings.cfg)); measurements and what is still open in [PERFORMANCE.md](docs/PERFORMANCE.md) |
 | Menus are pointer-only; activating needs the pointer | The D-pad and sticks don't navigate menus, and A does nothing unless the grip is held | OpenMW-VR's design; planned for a later release ([CONTROLS.md](docs/CONTROLS.md)) |
 | Soft image | 1440 or 1728 pixels per eye on a 2160-pixel panel | Limited by GPU time; see above |
 | Small, soft UI text | Morrowind's UI is small in VR | Font size 18 (OpenMW's maximum) and VR panels a third larger ([patch 03](patches/03-larger-vr-ui.patch)) |

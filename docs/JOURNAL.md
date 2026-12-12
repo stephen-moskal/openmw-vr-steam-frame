@@ -248,3 +248,13 @@ The same day, after release 1.1.0 was published.
   reprojection at 0–4% in four places (0–9% in the Balanced profile), 80 Hz does badly at Pelagiad, 90 Hz
   gives 5–37%. The recommendation of the afternoon, 90 Hz, was wrong, and came from judging by the
   engine's frame times.
+- **19:16** The owner's second play test, on the installed 1.1.0 with the library, the postpass default
+  and SteamVR's 72 Hz: "looked great", much smoother; SteamVR counted 2.9% of the frames reprojected
+  over the minute it lasted. Its log ends with a thousand `xrLocateViews` errors: closed with Steam's
+  Exit game, the engine runs on for five seconds without a session. Noted for a later release.
+- **19:21–19:45** Release 1.2.0. The build; an independent review of everything since 1.1.0, which found
+  nothing that breaks install, start or play, and a handful of things that were then fixed (the optional
+  refresh rate could not be changed once set, and a SteamVR tool that hangs would have kept the game from
+  starting); the package, 33 MB; the package installed over 1.1.0 as a player would, started through
+  Steam, and measured: 72 frames a second with 5% reprojected at Pelagiad and none in Vivec, against 36
+  and 50% for the same binaries run the way 1.1.0 ran.

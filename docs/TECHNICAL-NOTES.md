@@ -306,6 +306,7 @@ peacefully" a few milliseconds after the settings are read.
 | `xrSuggestInteractionProfileBindings ... XR_ERROR_PATH_UNSUPPORTED`; SteamVR log: `Invalid Interaction Profile suggested: /interaction_profiles/htc/cosmos_controller` | Release 1.0 only. Upstream's profile database misnames the HTC Vive Cosmos profile (it is `htc/vive_cosmos_controller`), so SteamVR rejects it. Corrected by patch 08. |
 | `Layer HUD_3D unable to track space: -3`, `Layer Tooltip ...` | A few warnings while the VR spaces initialise |
 | `Failed to create message #{OMWEngine:...} (%s) ... U_PATTERN_SYNTAX_ERROR` | Localisation formatting of a few settings labels |
+| `XR_ERROR_TIME_INVALID ... xrLocateViews`, about a thousand times at the very end of the log, after one `XR_ERROR_SESSION_NOT_RUNNING ... xrEndFrame` | The game was closed with the Steam button's **Exit game**. The runtime ends the session; the engine ignores that state ("Ignoring new state XR_SESSION_STATE_EXITING") and runs on without a session for the five seconds until Steam ends the process. Harmless; quitting from the game menu avoids it |
 | `Disabling Multiview (OSG does not support multiview)` | The OpenSceneGraph 3.6.5 fork lacks `OSG_HAS_MULTIVIEW`; see [PERFORMANCE.md](PERFORMANCE.md) |
 
 ## Diagnostics toolbox

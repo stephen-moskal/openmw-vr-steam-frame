@@ -152,9 +152,10 @@ outside Pelagiad, the view that costs the GPU most, unless a place is named.
 | Water shader with refraction, on the shore at Seyda Neen | 35% (0% without) | 7.6 ms (1.1 without) |
 | Anti-aliasing, 2× or 4× | the game crashed | |
 
-The game starts missing frames when a frame's GPU time passes 7 to 8 ms. SteamVR's figure for that time
-climbs faster than the number of pixels (and differs with the display rate), which we cannot explain;
-the reprojection count is what the conclusions rest on.
+The GPU times in this section are SteamVR's figure for the game's frames. It is not the whole frame
+(the [driver's own record](#what-the-gpu-does-in-a-frame) puts that at 8 to 9.5 ms where SteamVR says 3
+to 7), and it climbs faster than the number of pixels where the real cost does not. The reprojection
+count is what the conclusions rest on.
 
 **The copy in the middle of the frame.** Before the transparent objects are drawn, the engine copies the
 whole depth buffer of the opaque scene, for each eye and in every frame, for effects that are off by
@@ -200,6 +201,68 @@ reprojects 22% at 1920×1920: whoever sets the game up for 90 Hz should go back 
 "distortion" texture; skipping that changed nothing measurable (series 14). A guess that the cost jumps
 when the two eyes' framebuffer passes 4096 pixels in width was wrong twice over: each eye has the
 framebuffer to itself, and the cost climbs steadily (series 13).
+
+## What the GPU does in a frame
+
+Measured on 2026-12-12 (series 19 and 20). The Vulkan driver can write down every render pass with the
+GPU's own clock; `gputrace=1` in a bench matrix asks for it and `benchtool.py gputrace` reads it
+([BENCH.md](BENCH.md#what-the-gpu-did-gputrace1)). The figures are per frame, both eyes, at 72 Hz with
+patch 11.
+
+**What a frame costs.**
+
+| Place, size per eye | GPU time of a frame | Reprojected |
+|---|---|---|
+| Trees outside Pelagiad, 1728×1728 | 8.0 ms | 2% |
+| The same, 1920×1920 (the default) | 8.7 ms | 3–5% |
+| The same, 2048×2048 | 9.5 ms | 43% |
+| Balmora's riverside street, 1920×1920 | 7.5 ms | 3% |
+
+So a refresh of 13.9 ms has room for about 9 ms of the game's drawing, and the difference between a
+size that holds and one that does not is under a millisecond. Two fifths more pixels cost a fifth more
+time: much of a frame does not depend on the size.
+
+**Where it goes**, among the trees at 1920×1920 (8.7 ms):
+
+| Part of the frame | GPU time |
+|---|---|
+| The scene, one render pass per eye, 3000 draw calls in all | 6.8 ms |
+| ... of which: sorting the triangles into the 12 tiles the GPU draws a pass in | 1.6 ms |
+| ... of which: drawing the tiles | 5.2 ms (0.8 of it clearing them) |
+| The rest of the second eye's scene, in 22 small passes | 0.6 ms |
+| Each eye's finished picture drawn into a buffer of its own | 0.5 ms |
+| Each of those buffers copied into SteamVR's image | 0.5 ms |
+| The HUD's texture (1024×1024, anti-aliased, drawn again in every frame) | 0.3 ms |
+
+The 22 small passes are particle systems. Each uploads its vertices again for each eye; for the first
+eye the driver moves the upload ahead of the pass, for the second it cannot and ends the pass there.
+It costs nothing we can measure: at 1728×1728 the eye that is cut up takes 3.35 ms, the other 3.50.
+
+**What changes it** (series 20; one run each, so differences under 0.2 ms mean nothing):
+
+| Change | GPU time of a frame | Reprojected |
+|---|---|---|
+| None | 8.71 ms | 5% |
+| The depth copy back (soft particles on) | 9.28 ms | 11% |
+| The driver without its coarse depth test (`TU_DEBUG=nolrz`) | 9.05 ms | 9% |
+| `[Camera] reverse z = false` | 8.50 ms | 5% |
+| `[Shaders] lighting method = shaders` | 8.76 ms | 3% |
+| `[Shaders] lighting method = legacy` | 8.68 ms | 5% |
+| Texture filtering as OpenMW ships it (4× anisotropy, nearest mipmap) | 8.64 ms | 5% |
+| **The driver draws every pass straight into its image, not in tiles (`TU_DEBUG=sysmem`)** | **6.55 ms** | **1%** |
+
+Two results to follow up, neither adopted yet:
+
+- **Tiled or direct.** A quarter of the frame's GPU time goes when the driver does not tile. A tile-based
+  GPU draws a pass once per tile, and with 3000 small draw calls and cheap pixels the repetition costs
+  more than the tiling saves. The scene passes fall from 6.8 to 4.7 ms; SteamVR dropped no frame in that
+  run. It is one run in one place, with a debug switch. The driver chooses per pass with a tuner that has
+  settings of its own, some of them (by their names) to keep a pass short enough for SteamVR's compositor
+  to interrupt it, which matters in VR and which a forced direct pass of 2.4 ms gives up. Which setting
+  gets the gain, in which places, and how it looks in the headset is the next series
+  ([`21-render-mode.matrix`](../config/bench/21-render-mode.matrix)).
+- **`lighting method = shaders`** costs the GPU the same and the CPU less: 5.9 ms of main-thread time a
+  frame where the default takes 7.4, and 19.6 ms over all threads where it takes 21.9.
 
 ## Setting the refresh rate
 
@@ -340,13 +403,19 @@ Release 1.2.0 is the configuration of the first sections; [the section above](#a
 is on the `optimizations` branch for 1.3.0 and has not been looked at in a headset yet. Still owed to
 both: a longer played session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`.
 
-What is left, in the order the measurements suggest. The GPU is the first limit outdoors, the CPU is not:
+What is left, in the order the measurements suggest. The GPU is the first limit outdoors, the CPU is not,
+and [the GPU's time is now itemised](#what-the-gpu-does-in-a-frame):
 
-- **The two copies at the end of the frame.** Each eye's finished picture is copied into a per-eye buffer
-  by a full-screen pass and from there into SteamVR's image by a second copy. Drawing the first straight
-  into SteamVR's image would save one full-size copy per eye; the engine's own comments consider it.
+- **Tiled or direct**: up to 2 ms of a frame's 8.7, by a setting of the driver. To be confirmed in more
+  places and in the headset before anything ships.
+- **The two copies at the end of the frame**: 0.5 ms each for both eyes. Each eye's finished picture is
+  drawn into a per-eye buffer and copied from there into SteamVR's image. Drawing it straight into
+  SteamVR's image would save the second; the engine's own comments consider it.
+- **The HUD's texture**: 0.3 ms, drawn again in every frame whether it changed or not.
 - **Hidden-area mask.** The driver reports 15.64% of each eye as hidden by the lenses; the runtime
-  offers `XR_KHR_visibility_mask` and the engine shades those pixels anyway.
+  offers `XR_KHR_visibility_mask` and the engine shades those pixels anyway. Worth at most that share of
+  the time spent drawing tiles.
+- **`lighting method = shaders`**: 1.5 ms less main-thread time a frame; needs a look at the lighting.
 - **Spend what is left**: the last step of resolution (2048 or the panels' 2160 needs the GPU time among
   trees to fall by another third), a longer view distance, cheaper variants of shadows and of the water
   shader. One change per bench series, judged by SteamVR's reprojection count.

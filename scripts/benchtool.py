@@ -11,6 +11,8 @@
       Summarise the runs under BENCH_DIR (one directory per run, as bench.sh leaves them).
   benchtool.py threads RUN_DIR [--window SECONDS]
       One run's CPU time per frame, thread by thread.
+  benchtool.py gputrace RUN_DIR [--window SECONDS]
+      One run's GPU time per frame, render pass by render pass (a run with gputrace=1 in the matrix).
 """
 import os
 import re
@@ -182,20 +184,152 @@ def parse_vrstats(path):
     return {name: float(value) for name, value in zip(words[0::2], words[1::2])}
 
 
+# --------------------------------------------------------------------------------------------- GPU trace
+# The Vulkan driver (Mesa's Turnip) can write down what the GPU did, with the GPU's own clock: bench.sh asks
+# for it with MESA_GPU_TRACES=print_csv when a run has gputrace=1. One line per event:
+#     frame,batch,time_ns,event,name=value, name=value, ..., ctx=N
+# A game frame is one submission (a batch of one context) that holds render passes. Its time runs from the
+# start of its first render pass to the end of its last, so whatever else the GPU did in between (SteamVR's
+# compositor takes turns with the game) is in it: the median is the game's own cost, the tail is not.
+def _trace_params(text):
+    return dict(item.split("=", 1) for item in text.split(", ") if "=" in item)
+
+
+def parse_gpu_trace(path, detail=False):
+    """The submissions of a trace that hold render passes: a list of {"passes": [...], "outside": {...}}.
+    A pass is {"start", "end" (ms), "begin", "finish" (the driver's fields), "inner": {event: [count, ms]}}.
+    Without detail only the passes' times and fields are read, which is several times faster."""
+    subs, cur, open_events = {}, None, {}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not detail and "_render_pass," not in line:
+                continue
+            parts = line.rstrip("\n").split(",", 4)
+            if len(parts) < 5 or not parts[0].isdigit() or not parts[2].isdigit():
+                continue
+            key = (parts[4].rsplit("ctx=", 1)[-1], parts[0], parts[1])
+            t, event = int(parts[2]) / 1e6, parts[3]
+            if event == "start_render_pass":
+                cur = {"start": t, "begin": _trace_params(parts[4]), "inner": {}, "warnings": []}
+                open_events = {}
+            elif event == "end_render_pass":
+                if cur is not None:
+                    cur["end"], cur["finish"] = t, _trace_params(parts[4])
+                    subs.setdefault(key, {"passes": [], "outside": {}, "open": {}})["passes"].append(cur)
+                cur, open_events = None, {}
+            elif not detail or event.endswith("_cmd_buffer"):
+                continue
+            elif event.startswith("warning_") and cur is not None:
+                cur["warnings"].append(_trace_params(parts[4]).get("reason", event[8:]))
+            elif event.startswith("start_"):
+                where = open_events if cur is not None else subs.setdefault(key, {"passes": [], "outside": {}, "open": {}})["open"]
+                where.setdefault(event[6:], []).append(t)
+            elif event.startswith("end_"):
+                sub = subs.get(key)
+                where, total = (open_events, cur["inner"]) if cur is not None else (sub["open"], sub["outside"]) if sub else ({}, {})
+                if where.get(event[4:]):
+                    entry = total.setdefault(event[4:], [0, 0.0])
+                    entry[0] += 1
+                    entry[1] += t - where[event[4:]].pop(0)
+    return [s for s in subs.values() if s["passes"]]
+
+
+def gpu_frames(path, window, detail=False):
+    """The frames of the measured part: those that begin in the last 'window' seconds of the record, less the
+    2 s in which the game quits. Oldest first."""
+    subs = parse_gpu_trace(path, detail)
+    if not subs:
+        return []
+    end = max(s["passes"][-1]["end"] for s in subs) - 2000.0
+    chosen = [s for s in subs if end - 1000.0 * window <= s["passes"][0]["start"] <= end]
+    return sorted(chosen, key=lambda s: s["passes"][0]["start"])
+
+
+def gpu_frame_ms(frame):
+    return frame["passes"][-1]["end"] - frame["passes"][0]["start"]
+
+
+def print_gpu_trace(run_dir, window):
+    path = os.path.join(run_dir, "gpu-trace.csv")
+    if not os.path.exists(path):
+        sys.exit("no gpu-trace.csv in %s: give the run gputrace=1 in the matrix's environment column" % run_dir)
+    frames = gpu_frames(path, window, detail=True)
+    if not frames:
+        sys.exit("no render passes in %s" % path)
+    n = len(frames)
+    times = sorted(gpu_frame_ms(f) for f in frames)
+    seconds = (frames[-1]["passes"][0]["start"] - frames[0]["passes"][0]["start"]) / 1000.0
+    print("GPU time of a frame over the last %d s: median %.2f ms, 95th percentile %.2f ms; %d frames%s, %d render passes in the usual one."
+          % (window, statistics.median(times), times[min(n - 1, int(0.95 * n))], n,
+             " (%.1f a second)" % ((n - 1) / seconds) if seconds > 0 else "", statistics.median(len(f["passes"]) for f in frames)))
+    kinds, outside, untiled, lrz_off = {}, {}, {}, {}
+    for f in frames:
+        for name, (count, ms) in f["outside"].items():
+            entry = outside.setdefault(name, [0, 0.0])
+            entry[0] += count
+            entry[1] += ms
+        for p in f["passes"]:
+            b, e = p["begin"], p["finish"]
+            tiled = e.get("tiledRender") == "true"
+            key = ("%sx%s" % (b.get("width", "?"), b.get("height", "?")), b.get("maxSamples", "?"), b.get("attachment_count", "?"),
+                   "%s/%s/%s" % (b.get("clearCPP", "?"), b.get("loadCPP", "?"), b.get("storeCPP", "?")),
+                   "tiled" if tiled else "direct", b.get("numberOfBins", "?") if tiled else "-")
+            k = kinds.setdefault(key, {"passes": 0, "ms": 0.0, "draws": 0, "inner": {}})
+            k["passes"] += 1
+            k["ms"] += p["end"] - p["start"]
+            k["draws"] += int(e.get("drawCount", 0) or 0)
+            for name, (count, ms) in p["inner"].items():
+                k["inner"][name] = k["inner"].get(name, 0.0) + ms
+            if not tiled and e.get("forceRenderModeReason"):
+                untiled[e["forceRenderModeReason"]] = untiled.get(e["forceRenderModeReason"], 0) + 1
+            for reason in {e.get("lrzDisableReason"), e.get("lrzWriteDisableReason")} - {None, ""}:
+                lrz_off[reason] = lrz_off.get(reason, 0) + 1
+    total = sum(k["ms"] for k in kinds.values()) or 1.0
+    table = [["share", "ms", "passes", "draws", "size", "samples", "targets", "clear/load/store", "mode", "tiles", "of which, in ms"]]
+    for key, k in sorted(kinds.items(), key=lambda kv: -kv[1]["ms"]):
+        inner = ", ".join("%s %.2f" % (name, ms / n) for name, ms in sorted(k["inner"].items(), key=lambda x: -x[1]) if ms / n >= 0.005)
+        table.append(["%.0f%%" % (100.0 * k["ms"] / total), "%.2f" % (k["ms"] / n), "%.1f" % (k["passes"] / n),
+                      "%.0f" % (k["draws"] / n), key[0], key[1], key[2], key[3], key[4], key[5], inner])
+    widths = [max(len(row[i]) for row in table) for i in range(len(table[0]) - 1)]
+    print()
+    print("Render passes by kind, a frame (a pass's size, samples, number of targets, bytes per pixel cleared/loaded/stored):")
+    for row in table:
+        print("  " + "  ".join(cell.rjust(w) for cell, w in zip(row, widths)) + "  " + row[-1])
+    print()
+    if outside:
+        print("Between the passes, a frame: " + ", ".join("%s %.1f (%.2f ms)" % (name, count / n, ms / n)
+                                                          for name, (count, ms) in sorted(outside.items(), key=lambda x: -x[1][0])))
+    for title, reasons in (("Passes the driver drew directly, not in tiles, and its reason, a frame", untiled),
+                           ("Passes in which the driver gave up its coarse depth test (LRZ), and its reason, a frame", lrz_off)):
+        if reasons:
+            print("%s: %s" % (title, ", ".join('"%s" %.1f' % (reason, count / n) for reason, count in sorted(reasons.items(), key=lambda x: -x[1]))))
+    print()
+    print("mode: tiled = drawn tile by tile in the GPU's own memory (binning_ib sorts the triangles into the tiles,")
+    print("draw_ib_gmem draws them; a clear, a load or a store is per tile); direct = drawn straight into the image")
+    print("(draw_ib_sysmem). Times are the GPU's own; the names are the driver's (Mesa, Turnip).")
+
+
 def summarise_run(run_dir, window):
     row = {"label": os.path.basename(run_dir.rstrip("/"))}
+    trace = os.path.join(run_dir, "gpu-trace.csv")
+    if os.path.exists(trace):
+        times = [gpu_frame_ms(f) for f in gpu_frames(trace, window)]
+        if times:
+            row["gpu_frame_ms"] = statistics.median(times)
     try:    # SteamVR's counters before and after the measured part
         before = parse_vrstats(os.path.join(run_dir, "vrstats.start"))
         after = parse_vrstats(os.path.join(run_dir, "vrstats.end"))
         if before["pid"] == after["pid"] and after["presents"] > before["presents"]:
             row["reproj%"] = 100.0 * (after["reprojected"] - before["reprojected"]) / (after["presents"] - before["presents"])
+            row["dropped"] = after["dropped"] - before["dropped"]
             if "scene_gpu_ms" in after:
                 row["gpu_scene_ms"] = after["scene_gpu_ms"]
     except (OSError, ValueError, KeyError):
         pass
     block = os.path.join(run_dir, "steamvr.txt")
     if os.path.exists(block):
-        row.update(parse_steamvr_block(open(block, encoding="utf-8", errors="replace").read()))
+        session = parse_steamvr_block(open(block, encoding="utf-8", errors="replace").read())
+        row.update((k, v) for k, v in session.items() if k != "dropped")   # "dropped" is the measured part's
     log = os.path.join(run_dir, "openmw.log")
     if os.path.exists(log):
         text = open(log, encoding="utf-8", errors="replace").read()
@@ -237,7 +371,7 @@ def report(bench_dir, window):
     runs = sorted(d for d in (os.path.join(bench_dir, n) for n in os.listdir(bench_dir)) if os.path.isdir(d))
     rows = [summarise_run(d, window) for d in runs]
     cols = [("label", "%s"), ("focused", "%s"), ("eye", "%s"), ("target_hz", "%d"), ("fps", "%.1f"),
-            ("reproj%", "%.0f"), ("gpu_scene_ms", "%.1f"), ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("late%", "%.0f"),
+            ("reproj%", "%.0f"), ("dropped", "%d"), ("gpu_frame_ms", "%.2f"), ("gpu_scene_ms", "%.1f"), ("frame_ms", "%.1f"), ("frame_p95_ms", "%.1f"), ("late%", "%.0f"),
             ("cpu_ms", "%.1f"), ("gpu_ms", "%.1f"),
             ("reproj_session%", "%.0f"), ("thr_main", "%.1f"), ("thr_1", "%.1f"), ("thr_2", "%.1f"), ("thr_3", "%.1f"),
             ("thr_all", "%.1f"), ("busiest%", "%.0f"), ("update_ms", "%.1f"), ("cull_ms", "%.1f"),
@@ -258,8 +392,10 @@ def report(bench_dir, window):
         print("  ".join(cell.ljust(w) if i == 0 else cell.rjust(w) for i, (cell, w) in enumerate(zip(row, widths))))
     print()
     print("reproj%: the share of display refreshes SteamVR filled with a reprojected frame during the measured")
-    print("part; gpu_scene_ms: the GPU time of the game's frames as SteamVR timed them at the end of it (both from")
-    print("tools/vrstats). From the engine's own statistics over the last %d s of each run: fps (frames per second)," % window)
+    print("part, and dropped: the refreshes for which it had no picture at all; gpu_scene_ms: a GPU time SteamVR")
+    print("reports for the game's frames at the end of it (all from tools/vrstats; it is not the whole frame). gpu_frame_ms: what the GPU spent on a frame, first render")
+    print("pass to last, by the driver's own record (runs with gputrace=1; 'benchtool.py gputrace RUN_DIR' breaks")
+    print("it down). From the engine's own statistics over the last %d s of each run: fps (frames per second)," % window)
     print("late% (the share of frames that took more than one and a half refreshes), and medians for frame, update,")
     print("cull, draw, gpu_engine and the rest. cpu_ms, gpu_ms, reproj_session%: SteamVR's averages over the whole")
     print("session, loading included. focused=NO means the headset was not worn: disregard that run.")
@@ -280,9 +416,9 @@ def main(argv):
             sys.stdout.write(thread_snapshot(int(argv[2]), argv[argv.index("--proc") + 1] if "--proc" in argv else "/proc"))
         except (OSError, ValueError) as e:
             sys.exit("no such process: %s" % e)
-    elif len(argv) >= 3 and argv[1] in ("report", "threads"):
+    elif len(argv) >= 3 and argv[1] in ("report", "threads", "gputrace"):
         window = int(argv[argv.index("--window") + 1]) if "--window" in argv else 40
-        (report if argv[1] == "report" else print_threads)(argv[2], window)
+        {"report": report, "threads": print_threads, "gputrace": print_gpu_trace}[argv[1]](argv[2], window)
     else:
         sys.exit(__doc__)
 

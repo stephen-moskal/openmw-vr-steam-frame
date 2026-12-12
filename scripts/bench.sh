@@ -18,8 +18,10 @@
 #     settings.cfg for that run only. The environment column takes 'NAME=value' entries separated by
 #     spaces; 'game=DIR' among them runs the openmw_vr in DIR for that run (to compare two builds),
 #     'console=FILE' runs the console commands in FILE once the save is loaded (coc "Balmora", say, to
-#     measure another place; FILE may be given relative to the matrix), and 'LD_PRELOAD=' starts the game
-#     without the trace-marker library the launcher normally loads. The
+#     measure another place; FILE may be given relative to the matrix), 'LD_PRELOAD=' starts the game
+#     without the trace-marker library the launcher normally loads, and 'gputrace=1' has Mesa's Vulkan
+#     driver write what the GPU did in every render pass to gpu-trace.csv in the run's directory (for
+#     'benchtool.py gputrace'; the run's own timings are then not to be compared with others). The
 #     fourth column sets SteamVR's own per-game settings (preferredRefreshRate in Hz, resolutionOverride
 #     in pixels per eye side), several separated by ';'.
 #   --unattended  nobody in the headset: for the length of the series SteamVR is told not to pause when the
@@ -79,6 +81,29 @@ fi
 [ -f "$SAVE" ] || die "no save to load (give one with --save)"
 pgrep -x openmw_vr >/dev/null && die "the game is running; quit it first"
 pgrep -x vrcompositor >/dev/null || die "SteamVR is not running"
+# The game is started through Steam ("steam steam://rungameid/..."). With no Steam client running, that
+# command starts one of its own, outside the session. On the Frame the session's own Steam (steam.service)
+# then finds a Steam already there and exits at once, again and again, and SteamOS's health check takes
+# that for a broken installation and resets it. It happened on 2026-12-12, when gamescope crashed in the
+# middle of a series and this script went on to the next run. So: nothing is launched unless the session's
+# Steam is up, and a series ends at the first run that does not start.
+steam_up() {
+    pgrep -u "$(id -u)" -x steam >/dev/null || return 1
+    if systemctl --user cat steam.service >/dev/null 2>&1; then
+        [ "$(systemctl --user is-active steam.service 2>/dev/null)" = active ] || return 1
+    fi
+}
+steam_up || die "Steam is not running (on the Frame: 'systemctl --user status steam.service'); restart the headset"
+# An unattended series is for a headset nobody wears. SteamVR says so itself: activity level 3 is standby.
+# It leaves standby for about five seconds whenever a game starts or exits, hence the patience.
+standby() {
+    local i
+    for ((i = 0; i < 6; i++)); do
+        "$VRCMD" --stats 2>/dev/null | grep -q '"activity_level" : 3' && return 0
+        sleep 2
+    done
+    return 1
+}
 GAMEID=$(python3 "$TOOL" gameid "$(ls "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf | head -n 1)" "$LAUNCHER") \
     || die "Steam has no shortcut for $LAUNCHER"
 APPKEY=steam.app.$(python3 -c 'import sys; print(int(sys.argv[1]) >> 32)' "$GAMEID")   # SteamVR's name for the game
@@ -143,6 +168,7 @@ trap restore EXIT
 trap 'exit 130' INT TERM
 
 if [ "$UNATTENDED" = 1 ]; then
+    standby || die "the headset is not in standby (is somebody wearing it?): no unattended series now"
     # vrcmd prints "<key>=true|false" and takes 1 or 0.
     case $("$VRCMD" --settings-bool power.pauseCompositorOnStandby 2>/dev/null | tail -n 1) in
         *=false) STANDBY_WAS=0 ;;
@@ -161,6 +187,7 @@ say "bench: $runs runs of about $((WARMUP + MEASURE + 30)) s each, save $(basena
     echo "CPU max MHz per policy: $(for p in /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq; do echo $(($(cat "$p") / 1000)); done | tr '\n' ' ')"
 } >"$OUT/bench.txt" 2>&1
 
+stopped=   # why the series ended before its last run, if it did
 last_state() { grep -a "SessionStateChanged" "$LOG" 2>/dev/null | tail -n 1 | sed 's/.*->XR_SESSION_STATE_//'; }
 wait_for() { # wait_for <seconds> <command...>: true as soon as the command is, false after the time or if the game died
     local limit=$1 i; shift
@@ -187,7 +214,7 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     if [ -n "$overrides" ]; then python3 "$TOOL" settings "$CFG" "$overrides" || die "bad overrides for $label"; fi
     cp -p "$CFG" "$run/settings.cfg"
-    game=$GAME console=
+    game=$GAME console= gputrace=
     for e in $envs; do
         case $e in
             game=*) game=${e#game=}; game=${game/#\~/$HOME} ;;
@@ -195,6 +222,7 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
                 console=${e#console=}; console=${console/#\~/$HOME}
                 [ -f "$console" ] || console=$(cd "$(dirname "$MATRIX")" && pwd)/$console
                 [ -f "$console" ] || die "no console file '${e#console=}' (run $label)" ;;
+            gputrace=*) gputrace=${e#gputrace=}; [ "$gputrace" = 0 ] && gputrace= ;;
         esac
     done
     [ -x "$game/openmw_vr" ] || die "no openmw_vr in '$game' (run $label)"
@@ -207,7 +235,8 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
         [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
         # As the real launcher does (setup.sh); a run with 'LD_PRELOAD=' in its environment column goes without.
         [ -f "$game/lib/no_trace_marker.so" ] && echo "export LD_PRELOAD='$game/lib/no_trace_marker.so'\${LD_PRELOAD:+:\$LD_PRELOAD}"
-        for e in $envs; do case $e in game=*|console=*) ;; *) echo "export $e" ;; esac; done
+        [ -n "$gputrace" ] && echo "export MESA_GPU_TRACES=print_csv MESA_GPU_TRACEFILE='$run/gpu-trace.csv'"
+        for e in $envs; do case $e in game=*|console=*|gputrace=*) ;; *) echo "export $e" ;; esac; done
         echo "exec '$game/openmw_vr' --load-savegame '$SAVE'${console:+ --script-run '$console'}"
     } >"$LAUNCHER"
     : >"$LOG"   # so that nothing from the previous run is read as this one's
@@ -219,6 +248,16 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
     done >"$run/steamvr-settings.txt"
 
     say "run $n/$runs: $label${overrides:+  [$overrides]}${envs:+  [$envs]}${vrs:+  [SteamVR: $vrs]}"
+    if ! steam_up; then
+        stopped="Steam is no longer running"
+    elif [ "$UNATTENDED" = 1 ] && ! standby; then
+        stopped="the headset left standby (somebody put it on?)"
+    fi
+    if [ -n "$stopped" ]; then
+        echo "not run: $stopped" >"$run/result.txt"
+        say "  not run: $stopped. The series stops here."
+        break
+    fi
     (DISPLAY=${DISPLAY:-:0} steam "steam://rungameid/$GAMEID" </dev/null >/dev/null 2>&1 &)
     result=ok
     for ((i = 0; i < 60; i++)); do pgrep -x openmw_vr >/dev/null && break; sleep 1; done
@@ -268,12 +307,17 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
          END {printf "%s", block}' "$VRLOG" 2>/dev/null | sed 's/^.* - //' >"$run/steamvr.txt"
     echo "$result" >"$run/result.txt"
     say "  $result; $(grep -E '^Game Info' "$run/steamvr.txt" | sed 's/^Game Info\.*//' || true)"
+    if [ "$result" = "did not start" ]; then
+        stopped="a run did not start"
+        say "  The series stops here: a game that does not start means Steam or the session is in trouble."
+        break
+    fi
     sleep 6   # let Steam and SteamVR settle before the next launch
 done 3<"$MATRIX"
 
 restore
 trap - EXIT
-say "bench finished: $OUT"
+if [ -n "$stopped" ]; then say "bench stopped early ($stopped): $OUT"; else say "bench finished: $OUT"; fi
 python3 "$TOOL" report "$OUT" --window "$MEASURE" | tee "$OUT/report.txt"
 grep -L -x ok "$OUT"/*/result.txt 2>/dev/null | while read -r f; do echo "note: $(basename "$(dirname "$f")"): $(cat "$f")"; done
 for key in "${!VR_WAS[@]}"; do

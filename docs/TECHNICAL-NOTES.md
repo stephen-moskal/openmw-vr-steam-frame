@@ -304,6 +304,32 @@ peacefully" a few milliseconds after the settings are read.
   nothing. `pgrep -x zenity` finds it and its command line holds the message
   (`tr '\0' ' ' < /proc/<pid>/cmdline`); `scripts/bench.sh` now closes such a dialog after each run.
 
+### A second Steam, and SteamOS resetting the first
+
+On 2026-12-12 an unattended bench series ended with the headset asking to be restarted. Three things in
+a row, from the journal:
+
+1. **gamescope crashed** as the eighth run's game window closed (09:48:47,
+   `wlr_seat_keyboard_notify_enter: Assertion 'surface' failed`). Nobody was near the headset: SteamVR
+   leaves standby for five seconds at every game start and exit of an unattended series, and the log
+   shows nothing else. It was the first time in well over a hundred such starts and exits. The day
+   before, gamescope had aborted once while the owner was putting the headset on during test runs,
+   which looked like the cause then and may not have been.
+2. **The script went on.** Its next run started the game the usual way, `steam steam://rungameid/<id>`,
+   seven seconds later, while the session was coming back up and no Steam was running. With no client
+   to hand the link to, that command *is* a Steam client: it started one, outside the session.
+3. **The session's own Steam** (`steam.service`) then started, found a Steam already there and exited at
+   once, five times in seven seconds. SteamOS's `steam-health-check` read a session of zero seconds as
+   an installation that cannot start, reset the unpacked Steam client (keeping what it calls the
+   precious files), and systemd gave up on the service.
+
+After the restart everything was in place: the library, the login, the shortcut, the game and its saves.
+
+What follows from it: never run `steam <link>` unless a Steam client is already running;
+`scripts/bench.sh` now checks before every launch and ends the series at the first run that does not
+start. It also ends an unattended series when the headset stays out of standby, which is somebody
+wearing it.
+
 ## Log messages you can ignore
 
 | Message | Meaning |

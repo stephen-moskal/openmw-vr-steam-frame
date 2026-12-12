@@ -29,13 +29,26 @@ the baseline twice or more, spread through the series: the difference between it
 change smaller than that is not a result. Your `settings.cfg`, the launcher and SteamVR's settings are put
 back when the series ends (`bench.sh --help` has the one limit).
 
-The table at the end comes from four sources:
+**A series can take the session down.** Rarely, the session's compositor (gamescope) crashes as a game's
+window closes: once in well over a hundred unattended starts and exits. When it did, on 2026-12-12, the
+script went on to its next run with Steam down, and its launch command started a second Steam; SteamOS
+took the first one's failure to start for a broken installation and reset it, and the headset asked to
+be restarted ([the whole story](TECHNICAL-NOTES.md#a-second-steam-and-steamos-resetting-the-first)).
+Since then the script starts nothing unless the session's Steam is running and ends the series at the
+first run that does not start. An unattended series also ends when the headset stays out of standby,
+which is somebody wearing it: say when a series runs and when it ends, and leave the headset alone
+until then.
+
+The table at the end comes from five sources:
 
 - **SteamVR's own counters for the measured part** (`reproj%`: the share of display refreshes it filled
-  with a reprojected frame because the game's was not ready; `gpu_scene_ms`: the GPU time of the game's
-  frames as SteamVR timed them). This is the measure of what reaches the eyes, and the column to judge a
+  with a reprojected frame because the game's was not ready; `dropped`: the refreshes for which it had
+  no picture at all; `gpu_scene_ms`: a GPU time SteamVR reports for the game's frames, which is not the
+  whole frame). `reproj%` is the measure of what reaches the eyes, and the column to judge a
   configuration by. `bench.sh` builds [`tools/vrstats.cpp`](../tools/vrstats.cpp) for it; without a
-  compiler these two columns stay empty.
+  compiler these columns stay empty.
+- **The driver's record of the GPU's work** (`gpu_frame_ms`), for runs that ask for it: see
+  [below](#what-the-gpu-did-gputrace1).
 - **The engine's own per-frame statistics** over the measured window: frames per second, the usual frame
   time, the share of long frames (`late%`), and the engine's timers for update, cull, draw and GPU. Read
   them for where the engine's time goes, not for smoothness: the engine reported 72 frames a second in
@@ -48,6 +61,24 @@ The table at the end comes from four sources:
   the threads.
 - **SteamVR's summary of the whole session**, loading included: its CPU and "GPU" time per frame (the
   second is close to the frame interval whatever the GPU did) and `reproj_session%`.
+
+### What the GPU did: `gputrace=1`
+
+With `gputrace=1` in a run's environment column, Mesa's Vulkan driver (Turnip) writes every render pass
+and what it did inside it to `gpu-trace.csv` in the run's directory, timed with the GPU's own clock
+(`MESA_GPU_TRACES=print_csv`; some 300 MB a run). The report then has `gpu_frame_ms`, the usual time
+from a frame's first render pass to its last, and
+
+```sh
+scripts/benchtool.py gputrace <run directory> --window 30
+```
+
+breaks the frame down by kind of render pass: how many, how long, how many draw calls, tiled or drawn
+directly, what was cleared, loaded and stored, what the driver did between passes, and where it gave up
+tiling or its coarse depth test and why. The names are the driver's. In the runs made so far, tracing
+did not change the reprojection count. This is how
+[the frame's cost was itemised](PERFORMANCE.md#what-the-gpu-does-in-a-frame); the driver's other
+switches (`TU_DEBUG=...`, `TU_AUTOTUNE_ALGO=...`) go in the same column.
 
 ## A played route: `scripts/measure.sh`
 

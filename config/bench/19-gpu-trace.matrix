@@ -1,0 +1,9 @@
+# Series 19: what the GPU does in a frame. Each run writes the Vulkan driver's own record of every render
+# pass (gputrace=1; read it with 'benchtool.py gputrace RUN_DIR'). Tracing costs time: these runs' frame
+# rates are not to be compared with other series. Trees outside Pelagiad unless a place is named.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+t-1728-trees   | VR/left eye resolution x=auto; VR/left eye resolution y=auto; VR/right eye resolution x=auto; VR/right eye resolution y=auto | gputrace=1 | preferredRefreshRate=72
+t-1920-trees   |             | gputrace=1 | preferredRefreshRate=72
+t-2048-trees   | VR/left eye resolution x=2048; VR/left eye resolution y=2048; VR/right eye resolution x=2048; VR/right eye resolution y=2048 | gputrace=1 | preferredRefreshRate=72
+t-1920-copy    | Shaders/soft particles=true | gputrace=1 | preferredRefreshRate=72
+t-1920-balmora |             | gputrace=1 console=places/balmora-street.console | preferredRefreshRate=72

@@ -1,0 +1,14 @@
+# Series 20: which settings of the engine and of the Vulkan driver change the GPU time of a frame. Every run
+# is traced (gputrace=1; 'benchtool.py gputrace RUN_DIR'). Trees outside Pelagiad, the build's defaults
+# (1920 per eye, patch 11) unless the label says otherwise.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+base-1          |                                                    | gputrace=1                 | preferredRefreshRate=72
+depth-copy      | Shaders/soft particles=true                        | gputrace=1                 | preferredRefreshRate=72
+driver-nolrz    |                                                    | gputrace=1 TU_DEBUG=nolrz  | preferredRefreshRate=72
+driver-sysmem   |                                                    | gputrace=1 TU_DEBUG=sysmem | preferredRefreshRate=72
+reverse-z-off   | Camera/reverse z=false                             | gputrace=1                 | preferredRefreshRate=72
+light-shaders   | Shaders/lighting method=shaders                    | gputrace=1                 | preferredRefreshRate=72
+light-legacy    | Shaders/lighting method=legacy                     | gputrace=1                 | preferredRefreshRate=72
+old-filtering   | General/anisotropy=4; General/texture mipmap=nearest | gputrace=1               | preferredRefreshRate=72
+small-feature-8 | Camera/small feature culling pixel size=8          | gputrace=1                 | preferredRefreshRate=72
+base-2          |                                                    | gputrace=1                 | preferredRefreshRate=72

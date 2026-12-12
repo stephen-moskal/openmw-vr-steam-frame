@@ -106,6 +106,7 @@ printf 'time 100.000 pid 1 presents 1000 dropped 0 reprojected 100 submits 900\n
 printf 'time 130.000 pid 1 presents 3000 dropped 20 reprojected 600 submits 2400\nframes 128 scene_gpu_ms 12.30 total_gpu_ms 13.80 compositor_gpu_ms 1.50 interval_ms 13.90 shown_per_frame 1.300\n' >"$T/bench/01-baseline/vrstats.end"
 python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
 check "report: SteamVR reprojected a quarter of the refreshes of the measured part (25%)" test "$(col 'reproj%')" = 25
+check "  and dropped 20 of them (none before the measured part)" test "$(col dropped)" = 20
 check "  the whole session's share stays in its own column (46%)" test "$(col 'reproj_session%')" = 46
 check "  the GPU time of the scene comes from the snapshot at the end (12.3 ms)" test "$(col gpu_scene_ms)" = 12.3
 check "  a run without SteamVR snapshots shows a dash for the measured part" test "$(nearly 'reproj%')" = - -a "$(nearly 'reproj_session%')" = 10
@@ -123,4 +124,53 @@ check "  says how much of a thread's time was spent in the kernel (5.0 of 20.0)"
 check "  names the main thread" grep -q -E '^500 +10\.0 +0\.0 +40 +openmw_vr +\(main\)$' "$T/threads.txt"
 check "  keeps a name with a space in it" grep -q -E '^504 +1\.0 +0\.4 +4 +late one$' "$T/threads.txt"
 
-if [ "$failures" = 0 ]; then echo "benchtool.py: all tests passed"; else echo "benchtool.py: $failures test(s) failed"; cat "$T/report.txt" "$T/snap.txt" "$T/threads.txt" 2>/dev/null; exit 1; fi
+# --- GPU trace: the Vulkan driver's record of a run (bench.sh, gputrace=1). Five frames, each one submission
+# with a tiled scene pass (binning 1 ms, two tiles, a clear inside the first), a small buffer copy, and a
+# one-draw pass that takes 1 ms and ends 1.5 ms after the scene pass. The scene passes take 9, 3, 4, 5 and
+# 9 ms; the record ends at 9.5 s, so a 2 s window is 5.5 to 7.5 s and holds the three in the middle:
+# frames of 4.5, 5.5 and 6.5 ms. A submission without render passes, a second context and a line cut off
+# by the game's end must not disturb it.
+python3 - "$T/bench/01-baseline/gpu-trace.csv" <<'PY'
+import sys
+out = ["frame,batch,time_ns,event,"]
+def ev(frame, batch, ms, name, params="", ctx=0):
+    out.append("%d,%d,%d,%s,%s" % (frame, batch, round((15000000 + ms) * 1e6), name, (params + ", " if params else "") + "ctx=%d" % ctx))
+def frame(n, t, scene):
+    ev(n, 0, t - 0.3, "start_cmd_buffer", "appName=openmw_vr"); ev(n, 0, t - 0.2, "end_cmd_buffer", "renderpasses=0")
+    ev(n, 1, t - 0.1, "start_cmd_buffer", "appName=openmw_vr")
+    ev(n, 1, t, "start_render_pass", "maxSamples=1, clearCPP=8, loadCPP=0, storeCPP=8, hasDepth=true, ubwc=y|y, width=1728, height=1728, attachment_count=2, numberOfBins=11, binWidth=576, binHeight=480")
+    ev(n, 1, t, "start_binning_ib"); ev(n, 1, t + 1.0, "end_binning_ib")
+    ev(n, 1, t + 1.0, "start_draw_ib_gmem"); ev(n, 1, t + 1.5, "end_draw_ib_gmem")
+    ev(n, 1, t + 1.0, "start_generic_clear", "format=r8g8b8a8_unorm"); ev(n, 1, t + 1.2, "end_generic_clear")
+    ev(n, 1, t + 1.5, "start_draw_ib_gmem"); ev(n, 1, t + scene, "end_draw_ib_gmem")
+    ev(n, 1, t + 1.6, "warning_lrz_write_disabled", "reason=Depth write + blending")
+    ev(n, 1, t + scene, "end_render_pass", "tiledRender=true, forceRenderModeReason=, drawCount=1000, lrz=true, lrzDisableReason=, lrzWriteDisableReason=Depth write + blending, lrzWriteDisabledAtDraw=600, lrzStatus=DISABLED")
+    ev(n, 1, t + scene + 0.1, "start_copy_buffer"); ev(n, 1, t + scene + 0.2, "end_copy_buffer", "size=288, unaligned=true")
+    ev(n, 1, t + scene + 0.5, "start_render_pass", "maxSamples=1, clearCPP=0, loadCPP=4, storeCPP=4, hasDepth=false, width=1728, height=1728, attachment_count=1, numberOfBins=5")
+    ev(n, 1, t + scene + 0.5, "start_draw_ib_sysmem"); ev(n, 1, t + scene + 1.5, "end_draw_ib_sysmem")
+    ev(n, 1, t + scene + 1.5, "end_render_pass", "tiledRender=false, forceRenderModeReason=Too few draws to tune, drawCount=1, lrz=false, lrzDisableReason=, lrzWriteDisableReason=, lrzStatus=DISABLED")
+    ev(n, 1, t + scene + 1.6, "end_cmd_buffer", "renderpasses=2")
+ev(0, 0, 100, "start_cmd_buffer", "appName=other", ctx=1); ev(0, 0, 101, "end_cmd_buffer", "renderpasses=0", ctx=1)
+for n, (t, scene) in enumerate([(500, 9), (6000, 3), (6500, 4), (7000, 5), (9490, 9)]):
+    frame(n + 1, t, scene)
+out.append("6,1,15009600")
+open(sys.argv[1], "w").write("\n".join(out) + "\n\n")
+PY
+python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
+check "report: the GPU time of a frame comes from the driver's trace (median 5.50 ms)" test "$(col gpu_frame_ms)" = 5.50
+check "  a run without a trace shows a dash" test "$(nearly gpu_frame_ms)" = -
+python3 "$TOOL" gputrace "$T/bench/01-baseline" --window 2 >"$T/gputrace.txt" 2>&1
+check "gputrace: runs" test -s "$T/gputrace.txt"
+check "  counts the frames of the window and their rate (3 frames, 2 a second)" grep -q -E '3 frames \(2\.0 a second\)' "$T/gputrace.txt"
+check "  the frame's median and 95th percentile (5.50 and 6.50 ms)" grep -q -E 'median 5\.50 ms.*95th percentile 6\.50 ms' "$T/gputrace.txt"
+gcol() { awk -v want="$2" -v pat="$1" '$1=="share" {for (i=NF;i>=1;i--) if ($i==want) c=i} $0 ~ pat {print $c; exit}' "$T/gputrace.txt"; }
+check "  the scene pass: 4.00 ms a frame, one pass, 1000 draws, tiled in 11 tiles" test "$(gcol ' tiled ' ms) $(gcol ' tiled ' passes) $(gcol ' tiled ' draws) $(gcol ' tiled ' tiles)" = "4.00 1.0 1000 11"
+check "  its share of the render passes' time (80%)" test "$(gcol ' tiled ' share)" = "80%"
+check "  what it holds: binning 1.00, tiles 3.00 with 0.20 of clearing" grep -q -E ' tiled .*draw_ib_gmem 3\.00.*binning_ib 1\.00.*generic_clear 0\.20' "$T/gputrace.txt"
+check "  the one-draw pass: 1.00 ms a frame, direct" test "$(gcol ' direct ' ms) $(gcol ' direct ' draws) $(gcol ' direct ' clear/load/store)" = "1.00 1 0/4/4"
+check "  what the driver did between the passes (one copy_buffer a frame)" grep -q -E 'copy_buffer 1\.0 \(0\.10 ms\)' "$T/gputrace.txt"
+check "  why passes were not tiled" grep -q -E 'Too few draws to tune.* 1\.0' "$T/gputrace.txt"
+check "  where the depth culling stopped being written" grep -q -E 'Depth write \+ blending.* 1\.0' "$T/gputrace.txt"
+check "  fails for a run without a trace" bash -c '! python3 "$1" gputrace "$2"' _ "$TOOL" "$T/bench/03-nearly"
+
+if [ "$failures" = 0 ]; then echo "benchtool.py: all tests passed"; else echo "benchtool.py: $failures test(s) failed"; cat "$T/report.txt" "$T/snap.txt" "$T/threads.txt" "$T/gputrace.txt" 2>/dev/null; exit 1; fi

@@ -284,3 +284,22 @@ Still 2026-12-11, for release 1.3.0; all of it with nobody in the headset.
   has a reader. Verified by switching each reader on, by screenshots with and without, and with the new
   defaults (1920 per eye, trilinear, 16× anisotropy) in four places and two performance profiles: 0–3%
   reprojected.
+
+## Where the GPU's time goes, and a headset that asked for a restart
+
+2026-12-11, late, and 2026-12-12.
+
+- **12-11 23:05–23:25** Multiview: with the depth copy out of the default path the crash is gone. Series
+  18 with a build from the `multiview` branch: a quarter of the CPU time freed, little for the GPU.
+- **12-11 23:30** The driver turns out to carry its own tracing (`MESA_GPU_TRACES`). Series 19 traced
+  five runs; the headset was put to sleep in the middle and finished the series in the morning.
+- **12-12 09:35–09:50** The traces read: a frame among the trees costs the GPU 8.0 to 9.5 ms, not the 3
+  to 7 SteamVR's figure had suggested, and the whole of the "cliff" between 1920 and 2048 pixels is
+  under a millisecond. `benchtool.py gputrace` itemises a frame. Series 20 tried driver and engine
+  settings against that measure and found one that matters: drawn directly, not in tiles, the frame
+  costs 6.6 ms where it cost 8.7.
+- **12-12 09:48** gamescope crashed as run 8 of that series ended, with nobody near the headset. The
+  script went on, its launch command started a second Steam, and SteamOS reset the first
+  ([TECHNICAL-NOTES](TECHNICAL-NOTES.md#a-second-steam-and-steamos-resetting-the-first)). The owner saw
+  an error and restarted the headset; nothing was lost. The script now refuses to launch without the
+  session's Steam and stops a series at the first run that does not start.

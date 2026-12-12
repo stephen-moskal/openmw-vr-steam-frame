@@ -2,8 +2,8 @@
 # settings.cfg, and a launcher that does what the installed one does), untraced, nothing overridden in
 # the first six runs. The last three are at 90 Hz: at the release's own 2160x2160, which is what somebody
 # who had set 90 Hz under 1.2.0 gets on updating, and at the 1920x1920 setup.sh then advises.
-# Not run to a result yet: on 2026-12-12 SteamVR gave these unattended starts no focus (one of Steam's
-# menus held it, see docs/BENCH.md), so all nine runs ended as "headset not worn".
+# Not run to a result yet: on 2026-12-12 SteamVR gave these unattended starts no focus (docs/BENCH.md
+# has what is known about that), so all nine runs ended as "headset not worn".
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
 trees               | | | preferredRefreshRate=72
 balmora-street      | | console=places/balmora-street.console | preferredRefreshRate=72

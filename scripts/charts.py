@@ -81,14 +81,18 @@ def esc(s):
 
 
 def frames_delivered(theme):
-    """A meter per release: new frames a second out of the display's 72 refreshes (the installed 1.2.0
-    package at Pelagiad: 72 fps, 5% reprojected; the same binaries run as 1.1.0 ran: 36 fps, 50%)."""
-    rows = [("Release 1.1.0", 36), ("Release 1.2.0", 68)]
-    s = Svg(760, 204, theme, "New frames reaching the display each second",
+    """A meter per release: new frames a second out of the display's 72 refreshes, among the trees outside
+    Pelagiad. 1.1.0: the binaries of 1.2.0 run as 1.1.0 ran, 36 fps and 50% reprojected. 1.2.0: its
+    installed package, 72 fps and 5%. 1.3.0: a build of its engine with its settings, as it ships, 72 fps
+    and 1% in the worse of two runs (bench series 23); it draws 2160x2160 per eye, the others 1728x1728."""
+    rows = [("Release 1.1.0", 36), ("Release 1.2.0", 68), ("Release 1.3.0", 71)]
+    s = Svg(760, 251, theme, "New frames reaching the display each second",
             ["Pelagiad test scene on a 72 Hz display. SteamVR fills in the refreshes the game misses by",
-             "showing the previous frame again, reprojected."],
-            "Release 1.1.0 delivered 36 new frames a second out of the display's 72; release 1.2.0 delivers 68.")
-    x0, x1, y = 136, 690, 98
+             "showing the previous frame again, reprojected. Releases 1.1.0 and 1.2.0 drew 1728×1728 per",
+             "eye; release 1.3.0 draws 2160×2160, half as many pixels again."],
+            "Release 1.1.0 delivered 36 new frames a second out of the display's 72; release 1.2.0 delivers 68; "
+            "release 1.3.0 delivers 71 while drawing 2160×2160 per eye, where the others drew 1728×1728.")
+    x0, x1, y = 136, 690, 115
     scale = (x1 - x0) / 72.0
     for i, (name, value) in enumerate(rows):
         top = y + 30 * i

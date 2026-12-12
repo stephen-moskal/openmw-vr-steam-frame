@@ -22,7 +22,7 @@ laser pointer, and quit back to SteamVR.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/chart-frames-delivered-dark.svg">
-  <img alt="Release 1.1.0 delivered 36 new frames a second out of the display's 72 in the Pelagiad test scene; release 1.2.0 delivers 68." src="docs/images/chart-frames-delivered-light.svg" width="760">
+  <img alt="Release 1.1.0 delivered 36 new frames a second out of the display's 72 in the Pelagiad test scene; release 1.2.0 delivers 68; release 1.3.0 delivers 71 while drawing 2160×2160 per eye, where the others drew 1728×1728." src="docs/images/chart-frames-delivered-light.svg" width="760">
 </picture>
 
 Releases 1.0 and 1.1.0 ran at half the display rate, and SteamVR filled in every other frame. Two things

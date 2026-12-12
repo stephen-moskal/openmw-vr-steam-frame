@@ -1,22 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 204" width="760" height="204" role="img" aria-label="Release 1.1.0 delivered 36 new frames a second out of the display's 72; release 1.2.0 delivers 68." font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 251" width="760" height="251" role="img" aria-label="Release 1.1.0 delivered 36 new frames a second out of the display's 72; release 1.2.0 delivers 68; release 1.3.0 delivers 71 while drawing 2160×2160 per eye, where the others drew 1728×1728." font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'>
 <title>New frames reaching the display each second</title>
-<desc>Release 1.1.0 delivered 36 new frames a second out of the display's 72; release 1.2.0 delivers 68.</desc>
-<rect x="0.5" y="0.5" width="759" height="203" rx="8" fill="#ffffff" stroke="#e7e7e7"/>
+<desc>Release 1.1.0 delivered 36 new frames a second out of the display's 72; release 1.2.0 delivers 68; release 1.3.0 delivers 71 while drawing 2160×2160 per eye, where the others drew 1728×1728.</desc>
+<rect x="0.5" y="0.5" width="759" height="250" rx="8" fill="#ffffff" stroke="#e7e7e7"/>
 <text x="24.0" y="34.0" font-size="15" font-weight="600" fill="#191919" text-anchor="start">New frames reaching the display each second</text>
 <text x="24.0" y="54.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">Pelagiad test scene on a 72 Hz display. SteamVR fills in the refreshes the game misses by</text>
-<text x="24.0" y="71.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">showing the previous frame again, reprojected.</text>
-<text x="24.0" y="109.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Release 1.1.0</text>
-<path d="M136.0 98.0 h550.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-550.0 z" fill="#cce3fd"/>
-<path d="M136.0 98.0 h273.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-273.0 z" fill="#257de0"/>
-<text x="704.0" y="110.0" font-size="14" font-weight="600" fill="#191919" text-anchor="start">36</text>
-<text x="24.0" y="139.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Release 1.2.0</text>
-<path d="M136.0 128.0 h550.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-550.0 z" fill="#cce3fd"/>
-<path d="M136.0 128.0 h519.2 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-519.2 z" fill="#257de0"/>
-<text x="704.0" y="140.0" font-size="14" font-weight="600" fill="#191919" text-anchor="start">68</text>
-<text x="136.0" y="174.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">0</text>
-<text x="274.5" y="174.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">18</text>
-<text x="413.0" y="174.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">36</text>
-<text x="551.5" y="174.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">54</text>
-<text x="690.0" y="174.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">72</text>
-<text x="690.0" y="194.0" font-size="11" font-weight="400" fill="#666666" text-anchor="end">new frames per second, of the 72 the display shows</text>
+<text x="24.0" y="71.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">showing the previous frame again, reprojected. Releases 1.1.0 and 1.2.0 drew 1728×1728 per</text>
+<text x="24.0" y="88.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">eye; release 1.3.0 draws 2160×2160, half as many pixels again.</text>
+<text x="24.0" y="126.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Release 1.1.0</text>
+<path d="M136.0 115.0 h550.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-550.0 z" fill="#cce3fd"/>
+<path d="M136.0 115.0 h273.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-273.0 z" fill="#257de0"/>
+<text x="704.0" y="127.0" font-size="14" font-weight="600" fill="#191919" text-anchor="start">36</text>
+<text x="24.0" y="156.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Release 1.2.0</text>
+<path d="M136.0 145.0 h550.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-550.0 z" fill="#cce3fd"/>
+<path d="M136.0 145.0 h519.2 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-519.2 z" fill="#257de0"/>
+<text x="704.0" y="157.0" font-size="14" font-weight="600" fill="#191919" text-anchor="start">68</text>
+<text x="24.0" y="186.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Release 1.3.0</text>
+<path d="M136.0 175.0 h550.0 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-550.0 z" fill="#cce3fd"/>
+<path d="M136.0 175.0 h542.3 a4.0 4.0 0 0 1 4.0 4.0 v6.0 a4.0 4.0 0 0 1 -4.0 4.0 h-542.3 z" fill="#257de0"/>
+<text x="704.0" y="187.0" font-size="14" font-weight="600" fill="#191919" text-anchor="start">71</text>
+<text x="136.0" y="221.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">0</text>
+<text x="274.5" y="221.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">18</text>
+<text x="413.0" y="221.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">36</text>
+<text x="551.5" y="221.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">54</text>
+<text x="690.0" y="221.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">72</text>
+<text x="690.0" y="241.0" font-size="11" font-weight="400" fill="#666666" text-anchor="end">new frames per second, of the 72 the display shows</text>
 </svg>

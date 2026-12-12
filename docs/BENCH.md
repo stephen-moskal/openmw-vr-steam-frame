@@ -52,9 +52,14 @@ the game with yours, the next series refuses to start, and `bench.sh --restore <
 puts your settings, the launcher and SteamVR's settings back. [`tests/bench.test.sh`](../tests/bench.test.sh)
 runs these paths against stand-ins.
 
-A series can also measure nothing without anything being wrong with the game: SteamVR gives an
-unattended start no focus while one of Steam's own menus holds it (the runs then end as "headset not
-worn"). Closing the menu in the headset releases it; hiding the dashboard from the command line does not.
+A series can also measure nothing without anything being wrong with the game: the runs end as "headset
+not worn" because SteamVR never gave them focus. It happened on 2026-12-12 after three played sessions,
+to every unattended start from then on, and to a build that had been measured that morning. What is
+known: a start that works gets its focus at the instant the headset goes back into standby, a few
+seconds after the game appears; the ones that fail stay visible and unfocused through the same moment.
+Closing Steam's menu in the headset, hiding and showing the dashboard from the command line and waking
+both controllers did not help. Restarting the headset has not been tried; unattended starts worked
+after the restart that morning.
 
 The table at the end comes from five sources:
 

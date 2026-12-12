@@ -13,7 +13,7 @@ what is planned next.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/chart-frames-delivered-dark.svg">
-  <img alt="Release 1.1.0 delivered 36 new frames a second out of the display's 72 in the Pelagiad test scene; release 1.2.0 delivers 68." src="images/chart-frames-delivered-light.svg" width="760">
+  <img alt="Release 1.1.0 delivered 36 new frames a second out of the display's 72 in the Pelagiad test scene; release 1.2.0 delivers 68; release 1.3.0 delivers 71 while drawing 2160×2160 per eye, where the others drew 1728×1728." src="images/chart-frames-delivered-light.svg" width="760">
 </picture>
 
 Measured on 2026-12-11 with [`scripts/bench.sh`](BENCH.md): SteamOS 0.5.11, the engine of release 1.1.0

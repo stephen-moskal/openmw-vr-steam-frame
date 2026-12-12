@@ -19,8 +19,9 @@ unattended view is not the one a person had, so compare unattended runs only wit
 
 A matrix file has one run per line: `label | settings.cfg overrides | environment | SteamVR's settings`
 ([example](../config/bench/04-trace-markers.matrix)). `game=DIR` in the environment column runs another
-build for that run, `console=FILE` runs console commands once the save is loaded
-(`coc "Balmora"` to measure another place), and `LD_PRELOAD=` starts it without the
+build for that run, `console=FILE` runs console commands once the save is loaded, to measure
+another place ([`config/bench/places`](../config/bench/places/README.md) has files for a dozen, and a
+warning: look at a screenshot of the view before trusting the name), and `LD_PRELOAD=` starts it without the
 [trace-marker library](PERFORMANCE.md#what-held-the-game-at-half-rate) the launcher normally loads; the
 fourth column sets the refresh rate (`preferredRefreshRate=90`) or the resolution
 (`resolutionOverride=2064`) SteamVR gives the game. Each run takes a little over a minute. Always include

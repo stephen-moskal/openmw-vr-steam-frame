@@ -1,6 +1,8 @@
 # Series 06: what a frame costs in different places (72 Hz, trace markers off), to choose test scenes.
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
 # Each console file moves the player once the save is loaded; the angle variants turn the view.
+# Found later from screenshots: these coc/coe spots are mostly outside the towns they are named after
+# (Balmora: a hillside; Vivec: under water; Ald-ruhn: the Ashlands). See places/README.md and series 10.
 pelagiad      | |                                     | preferredRefreshRate=72
 balmora       | | console=places/balmora.console      | preferredRefreshRate=72
 balmora-90    | | console=places/balmora-90.console   | preferredRefreshRate=72

@@ -5,9 +5,14 @@
 ### The frame rate
 
 Releases 1.0 and 1.1.0 ran at half the display rate, 36 frames a second, with SteamVR filling in the
-rest. This release keeps SteamVR's 72 Hz: in the places measured (Pelagiad, Vivec, Balmora, Seyda Neen;
-unattended, 1728×1728 per eye) SteamVR had to fill in between none and 5% of the frames in Performance
-mode, and up to 9% in the Balanced profile. Two things were in the way, and neither was the engine's
+rest. This release keeps SteamVR's 72 Hz: in the places measured (unattended, 1728×1728 per eye) SteamVR
+had to fill in between none and 5% of the frames in Performance mode, and up to 9% in the Balanced
+profile. The places: among the trees outside Pelagiad (2–5%), and standing in Balmora, Vivec, Ald-ruhn,
+Sadrith Mora, Caldera, Suran, Seyda Neen and Pelagiad village (0–1%). That list is from a re-measurement
+made the evening of the release: two of the places first measured turned out not to be what their names
+said (a hillside outside Balmora, a spot under water beside Vivec), which
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md#where-it-stands) sets out. The numbers came out the same or
+better. Two things were in the way, and neither was the engine's
 speed.
 
 - **The graphics driver wrote trace markers.** SteamOS's Mesa, built with gpuvis tracing, wrote a line of

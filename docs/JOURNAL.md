@@ -258,3 +258,12 @@ The same day, after release 1.1.0 was published.
   starting); the package, 33 MB; the package installed over 1.1.0 as a player would, started through
   Steam, and measured: 72 frames a second with 5% reprojected at Pelagiad and none in Vivec, against 36
   and 50% for the same binaries run the way 1.1.0 ran.
+- **20:30–21:20** Pictures for the README, taken with nobody in the headset: the game started from a
+  shell with its mirror window on, a console command to pick the place, the window grabbed. The same view
+  with the transparent postpass on and off: no difference to see. The pictures also showed what the
+  measured "places" had been. `coc "Balmora"` is a bare hillside outside the town; the spot used for Vivec
+  is under water beside the Arena canton; the one for Ald-ruhn, an ash storm in the Ashlands. Positions
+  inside the towns were then read from the game's own data (where its townspeople stand), photographed,
+  and measured with the installed package (series 10): 0–1% of the frames reprojected at 72 Hz in eight
+  towns, 2% among the trees outside Pelagiad; at 90 Hz 7% on Balmora's riverside and 1% on a Vivec
+  canton. The claim of the release stood, on better evidence than it was first made on.

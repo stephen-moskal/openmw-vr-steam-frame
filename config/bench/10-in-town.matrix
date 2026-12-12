@@ -1,0 +1,15 @@
+# Series 10: the release configuration standing in towns. Series 05 to 09 took their "places" from the
+# console's coc/coe commands, which screenshots later showed to be a hillside outside Balmora and a spot
+# under water beside Vivec's Arena canton. These positions are where townspeople stand (places/README.md).
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+pelagiad-trees    | |                                            | preferredRefreshRate=72
+balmora-street    | | console=places/balmora-street.console      | preferredRefreshRate=72
+vivec-canton      | | console=places/vivec-canton.console        | preferredRefreshRate=72
+ald-ruhn-town     | | console=places/ald-ruhn-town.console       | preferredRefreshRate=72
+sadrith-mora-town | | console=places/sadrith-mora-town.console   | preferredRefreshRate=72
+caldera-town      | | console=places/caldera-town.console        | preferredRefreshRate=72
+suran-town        | | console=places/suran-town.console          | preferredRefreshRate=72
+seyda-neen-centre | | console=places/seyda-neen-centre.console   | preferredRefreshRate=72
+pelagiad-village  | | console=places/pelagiad-village.console    | preferredRefreshRate=72
+balmora-street-90 | | console=places/balmora-street.console      | preferredRefreshRate=90
+vivec-canton-90   | | console=places/vivec-canton.console        | preferredRefreshRate=90

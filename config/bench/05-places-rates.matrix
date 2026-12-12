@@ -1,7 +1,8 @@
 # Series 05: two places at three display rates, with the trace markers off. Run once in Performance mode
 # and once in Balanced mode (the headset's performance profile is not something the matrix sets).
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
-# "balmora" moves the player there once the save is loaded: more buildings and people than Pelagiad.
+# "balmora" was meant to be a busier place than Pelagiad. It is not: coc "Balmora" lands on a bare hillside
+# outside the town (found later from a screenshot; see places/README.md). Series 10 measures in the town.
 pelagiad-72   | |                         | preferredRefreshRate=72
 balmora-72    | | console=places/balmora.console | preferredRefreshRate=72
 pelagiad-80   | |                         | preferredRefreshRate=80

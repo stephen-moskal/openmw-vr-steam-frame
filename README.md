@@ -16,10 +16,21 @@ is the first install we know of.
 
 ## Status (2026-12-11)
 
-**Playable.** You can start a new game or load a save, walk around, fight, use the VR menus with the laser
-pointer, and quit back to SteamVR. Release 1.2.0 keeps SteamVR's 72 Hz, where the earlier releases ran
-at half of it; release 1.1.0 made the game run on SteamOS 0.5 (release 1.0 does not) and bound the
-Frame's controllers natively. What changed is in the [changelog](CHANGELOG.md).
+**Playable, and since release 1.2.0 at the display's own rate.** You can start a new game or load a save,
+walk around, fight, use the VR menus with the laser pointer, and quit back to SteamVR.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chart-frames-delivered-dark.svg">
+  <img alt="Release 1.1.0 delivered 36 new frames a second out of the display's 72 in the Pelagiad test scene; release 1.2.0 delivers 68." src="docs/images/chart-frames-delivered-light.svg" width="760">
+</picture>
+
+Releases 1.0 and 1.1.0 ran at half the display rate, and SteamVR filled in every other frame. Two things
+were in the way, and neither was the engine's speed: SteamOS's graphics driver wrote a trace marker into
+the kernel at every draw call, and the engine drew every transparent object (every leaf) twice for a
+feature that is off by default. Release 1.2.0 stops both without changing the engine; how they were found
+and what was measured is in the [performance notes](docs/PERFORMANCE.md). Release 1.1.0 made the game run
+on SteamOS 0.5 (release 1.0 does not) and bound the Frame's controllers natively. What changed in each
+release is in the [changelog](CHANGELOG.md).
 
 | Works | Needs work |
 |---|---|
@@ -34,11 +45,12 @@ Frame's controllers natively. What changed is in the [changelog](CHANGELOG.md).
 Checked for 1.2.0 on SteamOS 0.5.11 (build 20261201.6121205):
 
 - Over SSH, headset not worn: the packaged release unpacked next to 1.1.0 and set up with its own
-  `setup.sh`; a start through Steam with the launcher that wrote (the trace-marker library loaded, no
+  `setup.sh`; a start through Steam with the launcher that `setup.sh` wrote (the trace-marker library loaded, no
   trace file open, the release's `settings.cfg` read, the Frame controller profile active, a clean exit);
   the launcher's optional refresh-rate request. Measured from the installed package with
-  [`scripts/bench.sh`](docs/BENCH.md): 72 frames a second with 5% of them reprojected by SteamVR at
-  Pelagiad and none in Vivec, where the same binaries run the way 1.1.0 ran give 36 and 50%.
+  [`scripts/bench.sh`](docs/BENCH.md): 72 frames a second, with 2–5% of them reprojected by SteamVR among
+  the trees outside Pelagiad and 0–1% standing in eight towns, where the same binaries run the way 1.1.0
+  ran give 36 frames a second and 50%.
 - In the headset: a short play test of this configuration (the library, the postpass default, 72 Hz) on
   the installed 1.1.0, whose engine is the one of 1.2.0 but for a patch only the bench uses. It looked as
   before and ran much smoother.
@@ -63,7 +75,21 @@ Release 1.0 was tested on SteamOS 0.4.2 and 0.4.3 with SteamVR 2.18.
 
 ## Screenshots
 
-From Steam's game recording, which captures the headset view (SteamOS default clocks, 1440×1440 per eye).
+From release 1.2.0, taken on the headset itself: the left eye's image as the game renders it, cropped
+(1728×1728 per eye, Performance mode).
+
+| Balmora | Vivec |
+|---|---|
+| ![A Hlaalu guard in bonemold armour stands on the riverside in Balmora; behind him the river's stone bridges and the town's flat-roofed houses under a blue sky](docs/images/openmw-1.2.0-balmora.jpg) | ![An Ordinator in golden Indoril armour stands on the stone walkway on top of a Vivec canton; another canton rises from the haze behind him](docs/images/openmw-1.2.0-vivec.jpg) |
+| A Hlaalu guard on the riverside in Balmora. | An Ordinator on patrol on top of one of Vivec's cantons. |
+| **Ald-ruhn** | **Sadrith Mora** |
+| ![Ald-ruhn's rounded shell houses around an open square, a guard in the distance, hills beyond](docs/images/openmw-1.2.0-ald-ruhn.jpg) | ![A Telvanni guard with a cephalopod helm stands at the market in Sadrith Mora, under a giant mushroom, with barrels and a thatched stall behind him](docs/images/openmw-1.2.0-sadrith-mora.jpg) |
+| Ald-ruhn's shell houses. | A Telvanni guard at the market in Sadrith Mora. |
+| **Caldera** | **Seyda Neen** |
+| ![A cobbled square in Caldera with thatched and half-timbered Imperial houses under a cloudy sky](docs/images/openmw-1.2.0-caldera.jpg) | ![The shore at Seyda Neen: a large swamp tree and two huts on a spit of land, grey water in front, misty trees behind](docs/images/openmw-1.2.0-seyda-neen.jpg) |
+| The square in Caldera. | The shore at Seyda Neen. |
+
+From release 1.0, out of Steam's game recording, which captures the headset view (1440×1440 per eye):
 
 | Character creation | The Bitter Coast |
 |---|---|
@@ -141,6 +167,9 @@ Details, timings and memory use: [docs/BUILDING.md](docs/BUILDING.md).
 4. Writes the recommended `~/.config/openmw/settings.cfg` ([config/settings.cfg](config/settings.cfg)):
    font size 18 and no desktop mirror window.
 5. Writes the launcher `~/openmw-vr/OpenMW-VR` and adds it to Steam as a non-Steam game named **OpenMW-VR**.
+   The launcher loads the library that stops the graphics driver's trace markers, which is why `setup.sh`
+   has to be run again after an update. With `--refresh-rate HZ` the launcher also keeps SteamVR's display
+   rate for the game at that value (the default, 72 Hz, is the one the game keeps).
 
 Existing `openmw.cfg` and `settings.cfg` files are left alone, so it's safe to re-run. `setup.sh --uninstall`
 removes the launcher and lists what else is on the headset; it never deletes saves or settings.
@@ -179,7 +208,8 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 | The game is stuck in the headset and won't close | From a shell: `pkill -KILL -x openmw_vr` (a hung OpenMW-VR ignores the normal stop signal). Launch through `~/openmw-vr/OpenMW-VR`, which avoids the hang. |
 | "No ShadowManager exists yet" error box | Patch 02 is missing; rebuild with `scripts/build.sh` |
 | Menus upside down, buttons in the wrong place, pointer misses | You built the `openmw-vr` branch instead of the `openmw-vr-0.51-rc1` tag; `build.sh` builds the tag by default |
-| `setup.sh` reports missing libraries | Release 1.0 on SteamOS 0.5: install 1.1.0. Otherwise the binary release doesn't match your SteamOS; build from source |
+| `setup.sh` reports missing libraries | Release 1.0 on SteamOS 0.5: install the current release. Otherwise the binary release doesn't match your SteamOS; build from source |
+| The game runs, but no smoother than release 1.1.0 did (about half the frame rate) | The trace-marker library is not being loaded. Run the release's `setup.sh` again and check that `grep no_trace_marker ~/openmw-vr/OpenMW-VR` prints a line. The release must sit under a path without spaces or colons (`setup.sh` warns otherwise). If you set a display rate with `--refresh-rate`, go back to 72 Hz: `setup.sh --refresh-rate 72`, then start the game once |
 | A button does the wrong thing, or nothing | Check it against [docs/CONTROLS.md](docs/CONTROLS.md), then rebind it under Options → Scripts → OpenMW VR Input settings |
 | Build fails with `Killed` or runs out of memory | Rebuild with fewer jobs: `JOBS=4 scripts/build.sh` (it resumes where it stopped) |
 | Need logs | Game: `~/.config/openmw/openmw.log`. SteamVR's per-session frame timing: `scripts/measure.sh` after quitting (it reads `~/.local/share/Steam/logs/vrcompositor.txt`) |
@@ -188,9 +218,10 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 
 After a successful build, `scripts/package.sh` creates
 `~/openmw-vr/dist/openmw-vr-steam-frame-<version>-aarch64.tar.xz` and its `.sha256` (the version comes from
-the [`VERSION`](VERSION) file). Inside are stripped binaries, the private FFmpeg libraries, the engine
-resources, `setup.sh`, the controls page, the patches, license texts and `BUILDINFO.txt`. Morrowind's data is
-never included. Publish it as a GitHub release asset rather than committing it (`dist/` is ignored).
+the [`VERSION`](VERSION) file). Inside are stripped binaries, the private FFmpeg libraries, the
+trace-marker library with its source, the engine resources, the `settings.cfg` with this build's defaults,
+`setup.sh`, the controls page, the patches, license texts and `BUILDINFO.txt`. Morrowind's data is never
+included. Publish it as a GitHub release asset rather than committing it (`dist/` is ignored).
 OpenMW-VR is GPL-3.0: the release names the exact upstream tag and ships the patches, which together are
 its complete source. Run `scripts/check.sh` first.
 
@@ -205,6 +236,7 @@ its complete source. Run `scripts/check.sh` first.
 | [`scripts/check.sh`](scripts/check.sh) | Checks that need no headset: scripts parse, tests pass, patches apply to the pinned tag |
 | [`scripts/measure.sh`](scripts/measure.sh) | Files a play session's frame statistics with the conditions it ran under |
 | [`scripts/bench.sh`](scripts/bench.sh) | Runs a series of configurations one after another and tabulates them, worn or unattended |
+| [`scripts/charts.py`](scripts/charts.py) | Draws the charts in this README and the performance notes |
 | [`tests/`](tests) | Tests for the scripts |
 | [`patches/`](patches) | The source changes the Frame needs, each with a description |
 | [`shim/`](shim) | The library that keeps the graphics drivers from writing trace markers for the game |
@@ -220,7 +252,7 @@ its complete source. Run `scripts/check.sh` first.
 | [`docs/JOURNAL.md`](docs/JOURNAL.md) | Chronological log of how this install came together |
 | [`docs/RELEASE-README.md`](docs/RELEASE-README.md) | README shipped inside the binary release |
 | [`docs/attic/`](docs/attic) | Superseded patches from earlier attempts, kept for reference |
-| [`docs/images/`](docs/images) | Screenshots used in this README |
+| [`docs/images/`](docs/images) | Screenshots and charts used in this README and the performance notes |
 
 ## Credits
 

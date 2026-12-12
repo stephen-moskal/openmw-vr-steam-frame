@@ -9,6 +9,11 @@ page has the measurements, how they were made, and what is planned next.
 
 ## Where it stands
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/chart-frames-delivered-dark.svg">
+  <img alt="Release 1.1.0 delivered 36 new frames a second out of the display's 72 in the Pelagiad test scene; release 1.2.0 delivers 68." src="images/chart-frames-delivered-light.svg" width="760">
+</picture>
+
 Measured on 2026-12-11 with [`scripts/bench.sh`](BENCH.md): SteamOS 0.5.11, the engine of release 1.1.0
 (with patch 10, which only the bench uses), 1728×1728 per eye, 20 to 30 seconds measured after the scene
 has settled. The runs were unattended: the headset was not worn and the game held the view level and
@@ -23,28 +28,48 @@ because the game's frame was not ready, counted by SteamVR itself over the measu
 | Trace markers off | 72 | 30–40% |
 | Trace markers off, transparent postpass off | 72 | 3–5% |
 
-With both off, by place and display rate (series 08 and 09):
+With both off, by place and display rate:
 
 | Place | 72 Hz | 80 Hz | 90 Hz |
 |---|---|---|---|
-| Pelagiad (trees: the most GPU time) | 4%, 4% | 46% | 14%, 28% |
-| Vivec, at the Arena (the most CPU time) | 0% | 0% | 5% |
-| Balmora, looking into the town | 0% | – | 37% |
-| Seyda Neen | 0% | – | 17% |
-| Pelagiad, Balanced profile | 9%, 6% | – | 12% |
-| Vivec, Balanced profile | 0% | – | 9% |
+| **In towns** (series 10, the installed 1.2.0 package) | | | |
+| Balmora, on the riverside street | 1% | – | 7% |
+| Vivec, on top of a canton | 0% | – | 1% |
+| Suran | 1% | – | – |
+| Ald-ruhn, Sadrith Mora, Caldera, Pelagiad village, the middle of Seyda Neen | 0% each | – | – |
+| **In open country** (series 08, and the package checks) | | | |
+| Among the trees outside Pelagiad (the most GPU time) | 2–5% (six runs) | 46% | 14%, 28% |
+| The shore at Seyda Neen | 0% | – | 17% |
+| A bare hillside outside Balmora | 0% | – | 37% |
+| Under water beside Vivec's Arena canton | 0% | 0% | 5% |
+| **Balanced profile** (series 09) | | | |
+| Among the trees outside Pelagiad | 9%, 6% | – | 12% |
+| Under water beside Vivec's Arena canton | 0% | – | 9% |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/chart-reprojection-by-rate-dark.svg">
+  <img alt="At 72 Hz SteamVR filled in between 0% and 4% of the frames in five places; at 90 Hz it filled in 21% among the trees outside Pelagiad, 17% on the shore at Seyda Neen, 37% on a hillside outside Balmora, 7% on Balmora's riverside street and 1% on a Vivec canton." src="images/chart-reprojection-by-rate-light.svg" width="760">
+</picture>
+
+**What the places were.** The first series took their places from the console's "centre on cell" commands
+and named them after the cell. Screenshots taken afterwards showed where those commands really lead:
+`coc "Balmora"` to a bare hillside outside the town, and the one used for Vivec to a spot under water
+beside the Arena canton. The rows above call those two what they were. Series 10 then measured standing
+in the towns, at positions where the towns' own people stand, with a screenshot of each view; the result
+was the same or better. [`config/bench/places`](../config/bench/places/README.md) has both kinds.
 
 - **72 Hz is the rate the game keeps.** It is also what SteamVR gives a game it has no setting for, so
-  the release sets nothing. At 90 Hz the game makes 89 frames a second and a good part of them arrive too
-  late for their refresh; at 80 Hz Pelagiad was worse than at either.
+  the release sets nothing. At 90 Hz the game makes 89 frames a second; in towns nearly all of them
+  arrive in time, in open country a good part do not, and at 80 Hz the trees outside Pelagiad were worse
+  than at either.
 - **The Balanced profile costs little** (CPU capped at 2.5 GHz, against 3.1 in Performance mode).
 - **The frame rate the engine reports is not the measure.** It read 72 fps in runs where SteamVR
   reprojected 40% of the refreshes, and the share of long frames was the same at 0% and at 54%. An earlier
   version of this page concluded from those numbers that 90 Hz was the steadier rate; SteamVR's own
   counters say otherwise.
-- **The packaged release measures the same**: installed from its tarball, 72 frames a second with 5%
-  reprojected at Pelagiad and 0% in Vivec; the same binaries with the markers and the postpass back on,
-  36 and 50%.
+- **The packaged release measures the same**: installed from its tarball, 72 frames a second with 2–5%
+  reprojected among the trees outside Pelagiad and 0–1% in the towns; the same binaries with the markers
+  and the postpass back on, 36 and 50%.
 - **Played**, the release configuration looked as before and felt much smoother to the one who played
   it. The session SteamVR recorded was short: one minute from a cave out into the Ascadian Isles, 2.9%
   reprojected. A longer one, and the [bench route](BENCH.md), are still to be recorded.
@@ -60,7 +85,12 @@ makes a few thousand draw calls a frame.
 makes Mesa's one attempt to open the marker file fail; Mesa then writes nothing. The story of how it was
 found is in [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md#the-driver-thread-that-was-writing-text).
 
-What a frame cost each thread, in milliseconds of CPU time (waiting not counted), from the same series:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/chart-cpu-per-thread-dark.svg">
+  <img alt="With the trace markers on, Mesa's driver thread used 17.1 ms of CPU per frame, more than the 13.9 ms of one refresh at 72 Hz; with them off it uses 4.4 ms. The other three threads changed little." src="images/chart-cpu-per-thread-light.svg" width="760">
+</picture>
+
+What a frame cost each thread, in milliseconds of CPU time (waiting not counted), from bench series 04:
 
 | Thread | Markers on | Markers off |
 |---|---|---|
@@ -76,9 +106,9 @@ display rate at exactly half of it. That is why release 1.0 and 1.1.0 sat at 36 
 
 ## The transparent postpass
 
-With the markers gone the CPU had room, and one scene still reprojected a third of its frames: Pelagiad,
-whose frames take about 8 ms of GPU time where Vivec's take about 2 (SteamVR's timing of the game's
-frames). What helped there, at 72 Hz (series 07):
+With the markers gone the CPU had room, and one scene still reprojected a third of its frames: the trees
+outside Pelagiad, whose frames take about 8 ms of GPU time where a view inside a town takes 1 to 4
+(SteamVR's timing of the game's frames). What helped there, at 72 Hz (series 07):
 
 | Change | Reprojected | GPU time of a frame |
 |---|---|---|
@@ -93,7 +123,8 @@ The postpass draws every transparent object a second time, with alpha clipping, 
 for post-processing shaders. Among trees that is every leaf. No such shader is in use by default, so the
 pass is work nobody sees. This build turns it off through [`config/game-settings.cfg`](../config/game-settings.cfg),
 which `build.sh` places next to the game as `settings.cfg`: OpenMW reads it as defaults, and a player's
-own `settings.cfg` overrides it. Anyone who adds post-processing shaders that need the depth of
+own `settings.cfg` overrides it. Two screenshots of the same view, with the pass and without, look the
+same. Anyone who adds post-processing shaders that need the depth of
 transparent objects should set it back to `true`. (The setting also decides which depth buffer the engine
 hands to the VR runtime, but only when depth sharing is switched on, `[VR Debug] disable
 XR_KHR_composition_layer_depth = false`, and it is off by default.)
@@ -232,7 +263,8 @@ After it, in the order the measurements suggest. The GPU is now the first limit 
 - **Spend what is left**: a higher eye resolution (the panels are 2160×2160; SteamVR picks 1728), a
   longer view distance, shadows. One change per bench series, judged by SteamVR's reprojection count.
 - **Multiview**: try the fix for the crash. It halves the draw calls, which is CPU time, heat and battery.
-- **90 Hz.** Held in light scenes only. It needs the frame's GPU time under about 6 ms everywhere.
+- **90 Hz.** Held in towns (1–7% reprojected), not in open country (17–37%). It needs the frame's GPU
+  time under about 6 ms everywhere.
 
 Later, and only if the numbers ask for it:
 

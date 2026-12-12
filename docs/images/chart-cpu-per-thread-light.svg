@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="With the trace markers on, Mesa's driver thread used 17.1 ms of CPU per frame, more than the 13.9 ms of one refresh at 72 Hz; with them off it uses 4.4 ms. The other three threads changed little." font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'>
+<title>CPU time per frame, by thread</title>
+<desc>With the trace markers on, Mesa's driver thread used 17.1 ms of CPU per frame, more than the 13.9 ms of one refresh at 72 Hz; with them off it uses 4.4 ms. The other three threads changed little.</desc>
+<rect x="0.5" y="0.5" width="759" height="299" rx="8" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24.0" y="34.0" font-size="15" font-weight="600" fill="#191919" text-anchor="start">CPU time per frame, by thread</text>
+<text x="24.0" y="54.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">A frame passes through these four threads in turn, so the slowest sets the pace. With the trace</text>
+<text x="24.0" y="71.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">markers on, the driver thread needed longer than one refresh of the display.</text>
+<circle cx="29.0" cy="92.0" r="5" fill="#84b9f3"/>
+<text x="40.0" y="96.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">Trace markers on (release 1.1.0)</text>
+<circle cx="271.8" cy="92.0" r="5" fill="#257de0"/>
+<text x="282.8" y="96.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">Off (release 1.2.0)</text>
+<line x1="170.0" y1="116.0" x2="170.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="170.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">0</text>
+<line x1="261.0" y1="116.0" x2="261.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="261.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">3</text>
+<line x1="352.0" y1="116.0" x2="352.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="352.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">6</text>
+<line x1="443.0" y1="116.0" x2="443.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="443.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">9</text>
+<line x1="534.0" y1="116.0" x2="534.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="534.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">12</text>
+<line x1="625.0" y1="116.0" x2="625.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="625.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">15</text>
+<line x1="716.0" y1="116.0" x2="716.0" y2="242.0" stroke="#e7e7e7" stroke-width="1" stroke-linecap="round"/>
+<text x="716.0" y="258.0" font-size="11" font-weight="400" fill="#666666" text-anchor="middle">18</text>
+<text x="716.0" y="276.0" font-size="11" font-weight="400" fill="#666666" text-anchor="end">milliseconds of CPU per frame</text>
+<line x1="591.6" y1="102.0" x2="591.6" y2="242.0" stroke="#c2c2c2" stroke-width="1" stroke-linecap="round"/>
+<text x="597.6" y="111.0" font-size="11" font-weight="400" fill="#666666" text-anchor="start">one refresh: 13.9 ms</text>
+<text x="24.0" y="132.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Mesa driver thread</text>
+<line x1="303.5" y1="128.0" x2="688.7" y2="128.0" stroke="#84b9f3" stroke-width="2" stroke-linecap="round"/>
+<circle cx="688.7" cy="128.0" r="5" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="303.5" cy="128.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="699.7" y="132.0" font-size="12" font-weight="600" fill="#191919" text-anchor="start">17.1</text>
+<text x="292.5" y="132.0" font-size="12" font-weight="600" fill="#191919" text-anchor="end">4.4</text>
+<text x="24.0" y="162.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Mesa OpenGL thread</text>
+<line x1="300.4" y1="158.0" x2="394.5" y2="158.0" stroke="#84b9f3" stroke-width="2" stroke-linecap="round"/>
+<circle cx="394.5" cy="158.0" r="5" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="300.4" cy="158.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="24.0" y="192.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Game, main thread</text>
+<line x1="382.3" y1="188.0" x2="388.4" y2="188.0" stroke="#84b9f3" stroke-width="2" stroke-linecap="round"/>
+<circle cx="388.4" cy="188.0" r="5" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="382.3" cy="188.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="24.0" y="222.0" font-size="12" font-weight="400" fill="#191919" text-anchor="start">Game, draw thread</text>
+<line x1="333.8" y1="218.0" x2="361.1" y2="218.0" stroke="#84b9f3" stroke-width="2" stroke-linecap="round"/>
+<circle cx="361.1" cy="218.0" r="5" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<circle cx="333.8" cy="218.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+</svg>

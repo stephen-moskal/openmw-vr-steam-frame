@@ -1,5 +1,6 @@
 # Series 09: the same question as series 08 at SteamOS's Balanced performance profile (set the profile
 # before running; the matrix does not). "transparent postpass" off, trace markers off.
+# ("vivec" here is a spot under water beside the Arena canton; see places/README.md.)
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
 pelagiad-72    | |                                     | preferredRefreshRate=72
 vivec-72       | | console=places/vivec.console        | preferredRefreshRate=72

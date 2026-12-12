@@ -40,10 +40,11 @@ for lib in avcodec avformat avutil swscale swresample; do
     ls "$OUT"/lib/lib$lib.so.* >/dev/null   # fails the script if the library is missing
 done
 strip --strip-unneeded "$OUT"/lib/*.so.*
-# The library the launcher preloads so that the drivers write no trace markers (shim/no_trace_marker.c).
-cp "$BUILD/lib/no_trace_marker.so" "$OUT/lib/"
-strip --strip-unneeded "$OUT/lib/no_trace_marker.so"
+# The library the launcher preloads so that the drivers write no trace markers. Compiled here from the
+# source that is shipped beside it, so that the two cannot differ.
 mkdir -p "$OUT/shim" && cp "$REPO_DIR/shim/no_trace_marker.c" "$OUT/shim/"
+gcc -O2 -fPIC -shared -Wall -Wextra -o "$OUT/lib/no_trace_marker.so" "$OUT/shim/no_trace_marker.c"
+strip --strip-unneeded "$OUT/lib/no_trace_marker.so"
 if ldd "$OUT/openmw_vr" | grep -E "libav|libsw" | grep -v -F "$OUT/lib/" | grep -q .; then
     echo "the packaged openmw_vr does not resolve FFmpeg from its own lib/ directory:" >&2
     ldd "$OUT/openmw_vr" | grep -E "libav|libsw" >&2

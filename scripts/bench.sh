@@ -127,7 +127,12 @@ g++ -O2 -I/opt/steamvr/tools/hellovr_vulkan_linux/src/openvr/headers "$SCRIPT_DI
     -L"$OPENVR_LIB" -lopenvr_api -Wl,-rpath,"$OPENVR_LIB" -o "$VRSTATS" 2>"$OUT/vrstats.build.log" || VRSTATS=
 STANDBY_WAS=
 restore() {
-    pkill -TERM -x openmw_vr 2>/dev/null
+    # The game writes its settings when it exits: let it finish before putting yours back, or the
+    # overrides of the run that was interrupted end up in your file.
+    if pkill -TERM -x openmw_vr 2>/dev/null; then
+        local i; for ((i = 0; i < 30; i++)); do pgrep -x openmw_vr >/dev/null || break; sleep 1; done
+        pkill -KILL -x openmw_vr 2>/dev/null
+    fi
     close_dialogs
     cp -p "$OUT/settings.cfg.yours" "$CFG"
     cp -p "$OUT/launcher.yours" "$LAUNCHER"

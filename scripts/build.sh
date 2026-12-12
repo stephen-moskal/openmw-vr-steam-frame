@@ -155,4 +155,6 @@ step "Frame defaults"
 cp "$REPO_DIR/config/game-settings.cfg" "$BUILD/settings.cfg"
 
 step "DONE"
+echo "Run scripts/setup.sh (again, after an update): it writes the launcher, and the launcher is what loads"
+echo "the trace-marker library."
 echo OK >"$ROOT/logs/status"

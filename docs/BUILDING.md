@@ -155,6 +155,10 @@ less likely:
 
 ## Updating
 
+- **A new release of these scripts:** update the checkout, run `scripts/build.sh`, then
+  **`scripts/setup.sh` again**. `setup.sh` rewrites the launcher, and from release 1.2.0 the launcher is
+  what loads the library that stops the graphics driver's trace markers: with a launcher written by an
+  earlier release the game still runs at half the frame rate. Your settings and saves are left alone.
 - **A new OpenMW-VR release:** `REF=<new tag> scripts/build.sh`. The script switches the checkout,
   re-applies the patches and rebuilds what changed. A patch that no longer applies stops the build;
   check whether upstream fixed that issue and drop or refresh the patch.

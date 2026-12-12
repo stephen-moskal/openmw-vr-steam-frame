@@ -90,7 +90,9 @@ for post-processing shaders. Among trees that is every leaf. No such shader is i
 pass is work nobody sees. This build turns it off through [`config/game-settings.cfg`](../config/game-settings.cfg),
 which `build.sh` places next to the game as `settings.cfg`: OpenMW reads it as defaults, and a player's
 own `settings.cfg` overrides it. Anyone who adds post-processing shaders that need the depth of
-transparent objects should set it back to `true`.
+transparent objects should set it back to `true`. (The setting also decides which depth buffer the engine
+hands to the VR runtime, but only when depth sharing is switched on, `[VR Debug] disable
+XR_KHR_composition_layer_depth = false`, and it is off by default.)
 
 A lower resolution or a shorter view distance buy more, at a visible price; they stay the player's choice.
 
@@ -98,8 +100,10 @@ A lower resolution or a shorter view distance buy more, at a visible price; they
 
 SteamVR runs a game it has no setting for at 72 Hz, although the headset's own default is 90, and 72 is
 what the measurements above recommend. To try another rate, run `setup.sh --refresh-rate 90`: the
-launcher then asks SteamVR for it the first time the game starts. The rate is a per-game setting of
-SteamVR and can be read and set by hand with SteamVR's command-line tool:
+launcher then keeps SteamVR's rate for the game at that value, checking at every start. The rate stays in
+SteamVR when the option is dropped; `setup.sh --refresh-rate 72` and one start of the game put the
+default back. The rate is a per-game setting of SteamVR and can be read and set by hand with SteamVR's
+command-line tool:
 
 ```sh
 vrcmd=/opt/steamvr/bin/linuxarm64/vrcmd

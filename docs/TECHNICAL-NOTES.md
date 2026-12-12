@@ -173,8 +173,8 @@ three patches.
   `settings.cfg` next to the binary if there is one, then `~/.config/openmw/settings.cfg`; the log lists
   them as "Loading settings file". The middle one is how this build changes a default for everyone
   without touching the player's file ([`config/game-settings.cfg`](../config/game-settings.cfg), copied
-  there by `build.sh`): whatever the player sets still wins. It may only name settings the engine has
-  (`scripts/check.sh` checks that), see [below](#two-things-that-stop-the-game-before-it-starts).
+  there by `build.sh`): whatever the player sets still wins. Keep it to settings the engine has and to
+  well-formed lines (`scripts/check.sh` checks both): it is read by every player's game.
 - Morrowind's Proton prefix (`steamapps/compatdata/22320`) isn't used.
 - The Steam shortcut targets `~/openmw-vr/OpenMW-VR`, a shell script that sets
   `OPENMW_DISABLE_CRASH_CATCHER=1` (see below), loads the

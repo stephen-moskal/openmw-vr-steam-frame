@@ -44,8 +44,9 @@ both can be undone: the launcher loads `lib/no_trace_marker.so` (take that line 
 `~/openmw-vr/OpenMW-VR` to trace the game with gpuvis), and the `settings.cfg` in this directory turns off
 OpenMW's transparent postpass (set `[Post Processing] transparent postpass = true` in your own
 `settings.cfg` if you add post-processing shaders that need the depth of transparent objects).
-`setup.sh --refresh-rate 90` makes the launcher ask SteamVR for another display rate; in our measurements
-the game did not keep 80 or 90 Hz outdoors.
+`setup.sh --refresh-rate 90` makes the launcher keep SteamVR's display rate for the game at 90 Hz; in our
+measurements the game did not keep 80 or 90 Hz outdoors. To go back, run `setup.sh --refresh-rate 72`
+and start the game once (72 Hz is what SteamVR uses by itself).
 
 ## Controls
 

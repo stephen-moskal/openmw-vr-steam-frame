@@ -25,6 +25,7 @@ int main(int argc, char **argv)
     if (argc != 4) return 2;
     if (!strcmp(argv[2], "write")) flags = O_WRONLY | O_CLOEXEC;
     if (!strcmp(argv[2], "create")) flags = O_WRONLY | O_CREAT | O_EXCL;
+    if (!strcmp(argv[2], "dir")) flags = O_RDONLY | O_DIRECTORY;
     if (!strcmp(argv[1], "open")) fd = (flags & O_CREAT) ? open(argv[3], flags, 0640) : open(argv[3], flags);
     if (!strcmp(argv[1], "openat")) fd = (flags & O_CREAT) ? openat(AT_FDCWD, argv[3], flags, 0640) : openat(AT_FDCWD, argv[3], flags);
     if (!strcmp(argv[1], "constant")) fd = open(argv[3], O_WRONLY | O_CLOEXEC);
@@ -38,6 +39,7 @@ check "the shim builds without a warning" "$CC" -O2 -fPIC -shared -Wall -Wextra 
 check "the test program builds (plain, and fortified with 64-bit offsets)" bash -c '
     "$1" -O0 -o "$2/plain" "$2/opener.c" && "$1" -O2 -D_FILE_OFFSET_BITS=64 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -o "$2/fortified" "$2/opener.c"' _ "$CC" "$T"
 mkdir -p "$T/tracing"; echo data >"$T/tracing/trace_marker"; echo data >"$T/tracing/trace_marker_raw"; echo data >"$T/ordinary"
+echo data >"$T/tracing/my_trace_marker"
 EACCES=13
 for prog in plain fortified; do
     run() { LD_PRELOAD="$T/shim.so" "$T/$prog" "$@"; }
@@ -49,6 +51,10 @@ for prog in plain fortified; do
     check "  through openat" test "$(run openat write "$T/tracing/trace_marker")" = "refused $EACCES"
     check "  and with flags the compiler can see" test "$(run constant write "$T/tracing/trace_marker")" = "refused $EACCES"
     check "  a file that only starts with that name opens" test "$(run open write "$T/tracing/trace_marker_raw")" = opened
+    check "  a file that only ends with that name opens" test "$(run open write "$T/tracing/my_trace_marker")" = opened
+    check "  the bare name is refused too" bash -c 'cd "$3/tracing" && [ "$(LD_PRELOAD="$1" "$2" open write trace_marker)" = "refused 13" ]' _ "$T/shim.so" "$T/$prog" "$T"
+    check "  a directory opens as a directory, through open and openat" test "$(run open dir "$T/tracing")$(run openat dir "$T/tracing")" = openedopened
+    check "  and a file asked for as a directory is refused by the kernel (errno 20)" test "$(run open dir "$T/ordinary")" = "refused 20"
     check "  without the shim the marker opens (so the refusals above are the shim's)" test "$("$T/$prog" open write "$T/tracing/trace_marker")" = opened
 done
 check "the shim defines the open family and nothing else" test "$(nm -D --defined-only "$T/shim.so" | awk '{print $3}' | sort | tr '\n' ' ')" = "__open64_2 __open_2 __openat64_2 __openat_2 open open64 openat openat64 "

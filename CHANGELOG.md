@@ -22,6 +22,9 @@ speed.
   (`[Post Processing] transparent postpass = true`) only if you add post-processing shaders that need
   the depth of transparent objects.
 
+If you build from source, run `scripts/setup.sh` again after `build.sh`: the launcher it writes is what
+loads the library. (A binary release is set up by its own `setup.sh` anyway.)
+
 Nothing in the engine changed for either. SteamVR runs the game at 72 Hz, and that is the rate it keeps;
 at 80 and 90 Hz it makes more frames but too many of them late. `setup.sh --refresh-rate 90` makes the
 launcher ask SteamVR for another rate if you want to try. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).

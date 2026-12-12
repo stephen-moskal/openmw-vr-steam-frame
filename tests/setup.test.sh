@@ -106,12 +106,15 @@ check "a release without the library sets up" run "$h" "$T/game"
 check "  and its launcher preloads nothing" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload= args="
 
 # --- the launcher and SteamVR's refresh rate for the game. SteamVR runs a game it has no setting for at
-# 72 Hz, and by default the launcher leaves it at that. Set up with --refresh-rate, it gives the game that
-# rate once, through SteamVR's tool, and leaves a rate that is already set alone. The stand-in for the
-# tool records how it was called and answers as $FAKE_VR_ANSWER says.
+# 72 Hz, and by default the launcher leaves it at that. Set up with --refresh-rate, it keeps SteamVR's
+# rate for the game at that value: it asks at every start and sets it when it is something else. The
+# stand-in for SteamVR's tool records how it was called (and what was preloaded into it) and answers as
+# $FAKE_VR_ANSWER says; with FAKE_VR_HANGS it does not come back.
 cat >"$T/bin/vrcmd" <<'S'
 #!/bin/bash
 echo "$*" >>"$VRCMD_LOG"
+echo "preload=${LD_PRELOAD:-}" >>"$VRCMD_LOG.preload"
+[ -z "${FAKE_VR_HANGS:-}" ] || sleep 60
 case $1 in --settings-int) echo "some chatter"; echo "${FAKE_VR_ANSWER:-}" ;; esac
 S
 chmod +x "$T/bin/vrcmd"
@@ -129,7 +132,15 @@ h=$(new_home rate main)
 check "setup --refresh-rate 90" run "$h" --refresh-rate 90 "$T/game"
 check "  the launcher asks SteamVR for the game's rate and, finding none, sets 90 Hz" test "$(launch "$h" SteamAppId=4242 | tr '\n' ';')" = "--settings-int steam.app.4242.preferredRefreshRate;--set-settings-int steam.app.4242.preferredRefreshRate 90;"
 check "  and still starts the game" grep -q '^preload= args=$' "$T/launch.out"
-check "  a rate that is already set is left alone" test "$(launch "$h" SteamAppId=4242 FAKE_VR_ANSWER=steam.app.4242.preferredRefreshRate=120 | tr '\n' ';')" = "--settings-int steam.app.4242.preferredRefreshRate;"
+check "  a rate that already is the one asked for is not set again" test "$(launch "$h" SteamAppId=4242 FAKE_VR_ANSWER=steam.app.4242.preferredRefreshRate=90 | tr '\n' ';')" = "--settings-int steam.app.4242.preferredRefreshRate;"
+check "  another rate is replaced, so a rate set up earlier can be changed" test "$(launch "$h" SteamAppId=4242 FAKE_VR_ANSWER=steam.app.4242.preferredRefreshRate=120 | tail -n 1)" = "--set-settings-int steam.app.4242.preferredRefreshRate 90"
+if command -v timeout >/dev/null 2>&1; then
+    check "  a SteamVR tool that does not answer does not keep the game from starting" bash -c '
+        out=$(SteamAppId=4242 VRCMD="$1/bin/vrcmd" VRCMD_LOG="$1/vrcmd.log" VRCMD_TIMEOUT=1 FAKE_VR_HANGS=1 timeout 20 "$2" 2>/dev/null)
+        [ "$out" = "preload= args=" ]' _ "$T" "$h/openmw-vr/OpenMW-VR"
+else
+    echo "skip  the launcher against a hanging SteamVR tool (no timeout command here)"
+fi
 check "  started outside Steam (no SteamAppId), SteamVR is not touched" test -z "$(launch "$h")"
 check "  without SteamVR's tool the game still starts" bash -c 'SteamAppId=4242 VRCMD=/nonexistent/vrcmd "$1" 2>/dev/null | grep -q "^preload= args=$"' _ "$h/openmw-vr/OpenMW-VR"
 h=$(new_home rate80 main)
@@ -139,5 +150,20 @@ h=$(new_home rate0 main)
 check "setup --refresh-rate 0" run "$h" --refresh-rate 0 "$T/game"
 check "  the launcher leaves SteamVR alone" test -z "$(launch "$h" SteamAppId=7)"
 check "  a refresh rate that is not a number is refused" bash -c '! HOME="$1" PATH="$2/bin:$PATH" bash "$3" --refresh-rate fast "$2/game"' _ "$h" "$T" "$SETUP"
+h=$(new_home rateshim main)
+check "setup --refresh-rate with the trace-marker library" run "$h" --refresh-rate 90 "$T/game-shim"
+: >"$T/vrcmd.log.preload"; launch "$h" SteamAppId=4242 >/dev/null
+check "  the library is loaded into the game" grep -q "^preload=$T/game-shim/lib/no_trace_marker.so args=\$" "$T/launch.out"
+check "  and not into SteamVR's tool" test "$(sort -u "$T/vrcmd.log.preload")" = "preload="
+check "uninstall says what to do about a refresh rate that was set" bash -c 'HOME="$1" PATH="$2/bin:$PATH" bash "$3" --uninstall | grep -q -i "refresh rate"' _ "$h" "$T" "$SETUP"
+
+# --- LD_PRELOAD takes a list separated by spaces and colons, so a library under a path that has either in it
+# cannot be loaded that way. setup.sh must say so, not write a line that silently does nothing.
+cp -a "$T/game-shim" "$T/game shim"
+h=$(new_home spaced main)
+run "$h" "$T/game shim" >"$T/spaced.out" 2>&1
+check "a release under a path with a space still sets up" test -x "$h/openmw-vr/OpenMW-VR"
+check "  setup says the trace-marker library cannot be loaded from there" grep -q -i "trace-marker library cannot be loaded" "$T/spaced.out"
+check "  the launcher starts the game without it" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload= args="
 
 if [ "$failures" = 0 ]; then echo "setup.sh: all tests passed"; else echo "setup.sh: $failures test(s) failed"; exit 1; fi

@@ -8,7 +8,8 @@
  *
  * Mesa has no switch for it. It does give up quietly when it cannot open the marker file, so this
  * library, loaded with LD_PRELOAD, makes exactly that one open fail and passes every other open straight
- * to the kernel. The launcher written by setup.sh loads it; take that line out of the launcher to trace
+ * to the kernel (not to the next library in the preload list: an open() hook loaded after this one does
+ * not see the game's opens). The launcher written by setup.sh loads it; take that line out of the launcher to trace
  * the game with gpuvis.
  *
  * Build: cc -O2 -fPIC -shared -o no_trace_marker.so no_trace_marker.c   (scripts/build.sh does this)
@@ -26,19 +27,21 @@
 
 static int do_open(int dirfd, const char *path, int flags, mode_t mode)
 {
-    static const char marker[] = "trace_marker";
-    size_t n = path ? strlen(path) : 0;
-    if (n >= sizeof marker - 1 && strcmp(path + n - (sizeof marker - 1), marker) == 0) {
+    /* The file is refused by its name, wherever it is: the last part of the path, whole. */
+    const char *name = path ? strrchr(path, '/') : NULL;
+    name = name ? name + 1 : path;
+    if (name && strcmp(name, "trace_marker") == 0) {
         errno = EACCES;
         return -1;
     }
     return (int)syscall(SYS_openat, dirfd, path, flags, mode);
 }
 
-/* The mode argument is only there when the flags ask for a file to be made. */
+/* The mode argument is only there when the flags ask for a file to be made. The test is glibc's own
+ * (__OPEN_NEEDS_MODE): O_TMPFILE includes the O_DIRECTORY bit, so "any bit of it" would be wrong. */
 #define MODE_FROM(last) \
     mode_t mode = 0; \
-    if (flags & (O_CREAT | __O_TMPFILE)) { \
+    if ((flags & O_CREAT) != 0 || (flags & __O_TMPFILE) == __O_TMPFILE) { \
         va_list ap; \
         va_start(ap, last); \
         mode = (mode_t)va_arg(ap, int); \

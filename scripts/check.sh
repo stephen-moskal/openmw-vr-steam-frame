@@ -103,28 +103,32 @@ if [ "$applied" = 1 ]; then
     else
         skip "XML well-formedness (no python3 here)"
     fi
-    # The settings.cfg shipped next to the binary is read as defaults, and the engine stops on a default
-    # it does not know: every key of config/game-settings.cfg must be in the patched settings-default.cfg.
+    # The settings.cfg shipped next to the binary is read as defaults for every player. A line the engine
+    # cannot parse stops the game, and a key it does not have does nothing: every line of
+    # config/game-settings.cfg must be well-formed and every key in the patched settings-default.cfg.
+    # (Values are not checked: a word where the engine wants a number still stops the game.)
     if command -v python3 >/dev/null 2>&1; then
         if unknown=$(python3 -c "
 import re, sys
-def keys(path):
-    found, section = set(), None
-    for line in open(path, encoding=\"utf-8\"):
+def keys(path, strict):
+    found, section, bad = set(), None, []
+    for number, line in enumerate(open(path, encoding=\"utf-8\"), 1):
         line = line.strip()
         if line.startswith(\"[\") and line.endswith(\"]\"):
             section = line[1:-1]
-        elif line and not line.startswith(\"#\") and \"=\" in line:
+        elif line and not line.startswith(\"#\") and \"=\" in line and section:
             found.add((section, line.split(\"=\", 1)[0].strip()))
-    return found
-ours, theirs = keys(sys.argv[1]), keys(sys.argv[2])
-missing = sorted(\"[%s] %s\" % k for k in ours - theirs)
-print(\"; \".join(missing) if missing else \"%d settings\" % len(ours))
-sys.exit(1 if missing or not ours else 0)
+        elif line and not line.startswith(\"#\") and strict:
+            bad.append(\"line %d is neither a section, a comment nor key = value under a section\" % number)
+    return found, bad
+(ours, bad), (theirs, _) = keys(sys.argv[1], True), keys(sys.argv[2], False)
+bad += sorted(\"[%s] %s is not a setting of the engine\" % k for k in ours - theirs)
+print(\"; \".join(bad) if bad else \"%d settings\" % len(ours))
+sys.exit(1 if bad or not ours else 0)
 " "${GAME_SETTINGS:-$REPO_DIR/config/game-settings.cfg}" "$tree/files/settings-default.cfg"); then
             ok "config/game-settings.cfg names only settings the engine knows ($unknown)"
         else
-            bad "config/game-settings.cfg has settings the engine does not know (the game would not start): $unknown"
+            bad "config/game-settings.cfg: $unknown"
         fi
     fi
 fi

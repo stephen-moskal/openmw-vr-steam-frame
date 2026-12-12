@@ -1,0 +1,158 @@
+Draw each eye's finished picture straight into the runtime's image.
+
+At the end of a frame the canvas draws each eye's finished picture into that eye's layer framebuffer, and
+once both eyes are done the viewer copies each layer framebuffer into the image the OpenXR runtime handed
+out for the eye. The copy has the same size and the same format on both sides and changes nothing: it is a
+full-size pass per eye in every frame for nothing. Upstream's own note at the place asks the question
+("acquire swapchain and use swapchain directly?").
+
+The viewer now hands the canvas the runtime's image as its destination: the image is acquired when the
+canvas of an eye begins and released where the copy used to be made. The copy through the layer framebuffer
+remains wherever something needs it: with multiview (one framebuffer for both eyes), when a depth buffer is
+handed to the runtime, when the image would have to be flipped, in a frame the runtime does not want
+rendered, and for an eye whose canvas did not draw in a frame. The mirror window reads from wherever the
+picture is. OPENMW_VR_COPY_TO_SWAPCHAIN=1 in the environment brings the old path back, for comparison.
+
+diff --git a/apps/openmw/mwvr/vrpingpongcallback.cpp b/apps/openmw/mwvr/vrpingpongcallback.cpp
+index c63a761..de886d3 100644
+--- a/apps/openmw/mwvr/vrpingpongcallback.cpp
++++ b/apps/openmw/mwvr/vrpingpongcallback.cpp
+@@ -49,7 +49,7 @@ namespace MWVR
+         else if (frameId == mLastFrameId)
+             eye = Stereo::Eye::Right;
+ 
+-        auto fbo = VR::Viewer::instance().getFboForView(eye);
++        auto fbo = VR::Viewer::instance().beginFboForView(state, eye);
+ 
+         fbo->apply(state, osg::FrameBufferObject::DRAW_FRAMEBUFFER);
+         glClearColor(0.5, 0.5, 0.5, 1);
+diff --git a/components/vr/viewer.cpp b/components/vr/viewer.cpp
+index 75bedcf..637de5e 100644
+--- a/components/vr/viewer.cpp
++++ b/components/vr/viewer.cpp
+@@ -28,6 +28,8 @@
+ #include <components/sdlutil/sdlgraphicswindow.hpp>
+ 
+ #include <cassert>
++#include <cstdlib>
++#include <utility>
+ 
+ namespace VR
+ {
+@@ -139,6 +141,7 @@ namespace VR
+         , mInitialDraw(new InitialDrawCallback(this))
+         , mFinalDraw(new FinaldrawCallback(this))
+         , mUpdateViewCallback(new UpdateViewCallback(this))
++        , mDrawToSwapchain(std::getenv("OPENMW_VR_COPY_TO_SWAPCHAIN") == nullptr)
+     {
+         if (!sViewer)
+             sViewer = this;
+@@ -314,6 +317,30 @@ namespace VR
+         return fbo;
+     }
+ 
++    osg::ref_ptr<osg::FrameBufferObject> Viewer::beginFboForView(osg::State& state, Stereo::Eye view)
++    {
++        // The finished picture used to be drawn into the eye's layer framebuffer and copied from there
++        // into the runtime's image once both eyes were done: a full-size copy per eye in every frame. Draw
++        // it where it is going. The copy remains where something needs the layer framebuffer: multiview
++        // (one framebuffer for both eyes), a depth buffer to hand to the runtime, an image that has to be
++        // flipped, and a frame the runtime does not want rendered (blit() is not called for those).
++        if (mDrawToSwapchain && mDrawFrame.shouldRender && !Stereo::getMultiview()
++            && !mSession->appShouldShareDepthInfo() && (view == Stereo::Eye::Left || view == Stereo::Eye::Right))
++        {
++            const int i = view == Stereo::Eye::Left ? 0 : 1;
++            if (!mColorSwapchain[i]->mustFlipVertical())
++            {
++                mColorSwapchain[i]->beginFrame(state.getGraphicsContext());
++                if (mColorSwapchain[i]->image() != nullptr)
++                {
++                    mDrawnToSwapchain[i] = true;
++                    return getXrFramebuffer(i, &state);
++                }
++            }
++        }
++        return getFboForView(view);
++    }
++
+     void Viewer::submitDepthForView(osg::State& state, osg::FrameBufferObject* depthFbo, Stereo::Eye view)
+     {
+         if (!mSession->appShouldShareDepthInfo())
+@@ -408,7 +435,7 @@ namespace VR
+         gl->glBindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+     }
+ 
+-    void Viewer::blitMirrorTexture(osg::State* state, int i)
++    void Viewer::blitMirrorTexture(osg::State* state, int i, osg::FrameBufferObject* source)
+     {
+         auto* gl = osg::GLExtensions::Get(state->getContextID(), false);
+ 
+@@ -423,8 +450,7 @@ namespace VR
+         // Which eye is blitted left/right is determined by which order left/right was added to mMirrorTextureViews
+         int dstX = 0;
+         gl->glBindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+-        Stereo::Manager::instance().multiviewFramebuffer()->layerFbo(i)->apply(
+-            *state, osg::FrameBufferObject::READ_FRAMEBUFFER);
++        source->apply(*state, osg::FrameBufferObject::READ_FRAMEBUFFER);
+         for (auto viewId : mMirrorTextureViews)
+         {
+             if (viewId == static_cast<unsigned int>(i))
+@@ -471,9 +497,19 @@ namespace VR
+             if (mSession->appShouldShareDepthInfo())
+                 mDepthSwapchain[i]->beginFrame(state->getGraphicsContext());
+ 
++            // An eye whose picture was drawn straight into the runtime's image (beginFboForView) has
++            // nothing left to copy.
++            const bool drawn = std::exchange(mDrawnToSwapchain[i], false);
+             if (mMirrorTextureEnabled)
+-                blitMirrorTexture(state, i);
+-            blitXrFramebuffer(state, i);
++            {
++                osg::ref_ptr<osg::FrameBufferObject> source = drawn
++                    ? getXrFramebuffer(i, state)
++                    : osg::ref_ptr<osg::FrameBufferObject>(
++                          Stereo::Manager::instance().multiviewFramebuffer()->layerFbo(i));
++                blitMirrorTexture(state, i, source);
++            }
++            if (!drawn)
++                blitXrFramebuffer(state, i);
+ 
+             mColorSwapchain[i]->endFrame(state->getGraphicsContext());
+             if (mSession->appShouldShareDepthInfo())
+diff --git a/components/vr/viewer.hpp b/components/vr/viewer.hpp
+index 9d61b1d..c912f9b 100644
+--- a/components/vr/viewer.hpp
++++ b/components/vr/viewer.hpp
+@@ -77,6 +77,11 @@ namespace VR
+ 
+         osg::ref_ptr<osg::FrameBufferObject> getFboForView(Stereo::Eye view);
+ 
++        //! The framebuffer an eye's finished picture is to be drawn into: the runtime's own image for
++        //! that eye where that is possible (it is acquired here and released in blit()), otherwise the
++        //! eye's layer framebuffer, which blit() copies into the runtime's image.
++        osg::ref_ptr<osg::FrameBufferObject> beginFboForView(osg::State& state, Stereo::Eye view);
++
+         void submitDepthForView(osg::State& state, osg::FrameBufferObject* fbo, Stereo::Eye view);
+ 
+         const VR::Frame& currentUpdateFrame();
+@@ -84,7 +89,7 @@ namespace VR
+     private:
+         osg::ref_ptr<osg::FrameBufferObject> getXrFramebuffer(uint32_t view, osg::State* state);
+         void blitXrFramebuffer(osg::State* state, int i);
+-        void blitMirrorTexture(osg::State* state, int i);
++        void blitMirrorTexture(osg::State* state, int i, osg::FrameBufferObject* source);
+         void setupSwapchains();
+         void newFrame();
+ 
+@@ -113,6 +118,11 @@ namespace VR
+         std::array<VR::SubImage, 2> mSubImages;
+ 
+         std::map<std::pair<uint32_t, uint32_t>, osg::ref_ptr<osg::FrameBufferObject>> mSwapchainFramebuffers;
++        //! Draw each eye's finished picture straight into the runtime's image. OPENMW_VR_COPY_TO_SWAPCHAIN=1
++        //! in the environment brings back the copy through the layer framebuffer.
++        bool mDrawToSwapchain{ true };
++        //! Per eye: this frame's picture is already in the runtime's image, there is nothing to copy.
++        std::array<bool, 2> mDrawnToSwapchain{ false, false };
+ 
+         std::queue<VR::Frame> mReadyFrames;
+         VR::Frame mDrawFrame;

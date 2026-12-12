@@ -2,8 +2,10 @@
 # driver is made to draw every render pass straight into its image (TU_DEBUG=sysmem), not tile by tile in
 # the GPU's own memory. The driver chooses between the two per pass with a tuner that has other settings;
 # which of them gets the same result without a debug switch? Traced; trees outside Pelagiad, 1920 per eye.
+# One run has the old copy of each eye's picture into the runtime's image back (patch 12's switch).
 #   label | settings.cfg overrides | environment | SteamVR's settings for the game
 base-1               | | gputrace=1                                                           | preferredRefreshRate=72
+copy-to-image        | | gputrace=1 OPENMW_VR_COPY_TO_SWAPCHAIN=1                             | preferredRefreshRate=72
 debug-sysmem         | | gputrace=1 TU_DEBUG=sysmem                                           | preferredRefreshRate=72
 algo-profiled        | | gputrace=1 TU_AUTOTUNE_ALGO=profiled                                 | preferredRefreshRate=72
 algo-profiled-imm    | | gputrace=1 TU_AUTOTUNE_ALGO=profiled_imm                             | preferredRefreshRate=72

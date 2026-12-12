@@ -6,6 +6,42 @@ lying on a desk looks at (the floor, the ceiling) is nothing like what a player 
 time the headset is put down. With the variable set, the head is taken as level and facing forward
 whichever way the headset points, so every run renders the same view. scripts/bench.sh --unattended sets it.
 
+With the variable set the game also shows no message "in the void", the kind that hides the world until
+somebody answers it. One comes up by itself: a headset whose controllers are asleep (after a restart,
+say) looks to the game like one played with keyboard and mouse, and a save that has never been played
+that way gets the tutorial for it. A whole bench series measured that pop-up over an empty view
+(series 21, 2026-12-12) before a screenshot showed why its frames cost a quarter of the usual.
+
+diff --git a/apps/openmw/mwvr/vrinputmanager.cpp b/apps/openmw/mwvr/vrinputmanager.cpp
+index dee337c..6e7390c 100644
+--- a/apps/openmw/mwvr/vrinputmanager.cpp
++++ b/apps/openmw/mwvr/vrinputmanager.cpp
+@@ -7,6 +7,8 @@
+ #include "vrpointer.hpp"
+ #include "vrutil.hpp"
+ 
++#include <cstdlib>
++
+ #include <components/debug/debuglog.hpp>
+ #include <components/sceneutil/visitor.hpp>
+ #include <components/sdlutil/sdlmappings.hpp>
+@@ -158,6 +160,16 @@ namespace MWVR
+     }
+ 
+     void VRInputManager::showMessageInTheVoid(std::string_view message) {
++        // Benchmarking aid, see components/xr/session.cpp: with OPENMW_VR_LEVEL_HEAD set nobody wears the
++        // headset. A message "in the void" hides the world until somebody answers it, and one comes up
++        // by itself: the tutorial for playing without motion controllers, which is what a headset whose
++        // controllers are asleep looks like to the game.
++        static const bool unattended = std::getenv("OPENMW_VR_LEVEL_HEAD") != nullptr;
++        if (unattended)
++        {
++            Log(Debug::Info) << "Unattended (OPENMW_VR_LEVEL_HEAD): not showing a message in the void";
++            return;
++        }
+         mVoidMessages.push(std::string(message));
+     }
+ 
 diff --git a/components/xr/session.cpp b/components/xr/session.cpp
 index ce37b71..4f9284a 100644
 --- a/components/xr/session.cpp

@@ -1,0 +1,25 @@
+Draw the VR menus' textures without multisampling.
+
+Every VR menu layer (the HUD among them) is drawn into a texture of its own in every frame. The layer asked
+its render-to-texture node for 1 sample. To OpenSceneGraph any number of samples other than 0 means a
+multisampled framebuffer with a second, resolved one behind it, and Mesa's Zink rounds one sample up to two:
+on the Steam Frame the HUD's 1024x1024 texture was drawn into four attachments at two samples and resolved,
+0.31 ms of GPU time in every frame (bench series 19 and 20, the driver's own record). Every other
+render-to-texture node in the engine asks for 0 samples; so does this one now. The menus are quads aligned
+with the texture's pixels, so there were no edges for the multisampling to smooth.
+
+diff --git a/apps/openmw/mwvr/vrgui.cpp b/apps/openmw/mwvr/vrgui.cpp
+index 6dc068f..9f2ab17 100644
+--- a/apps/openmw/mwvr/vrgui.cpp
++++ b/apps/openmw/mwvr/vrgui.cpp
+@@ -134,7 +134,9 @@ namespace MWVR
+     {
+     public:
+         GUIRTT(int width, int height, osg::Vec4 clearColor, osg::ref_ptr<osg::Node> scene)
+-            : RTTNode(width, height, 1, true, 0, StereoAwareness::Unaware, false)
++            // 0 samples: no multisampling. With 1, OSG builds a multisampled framebuffer with a resolve,
++            // and the driver rounds the one sample up to two.
++            : RTTNode(width, height, 0, true, 0, StereoAwareness::Unaware, false)
+             , mScene(scene)
+             , mClearColor(clearColor)
+         {

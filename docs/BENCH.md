@@ -10,7 +10,11 @@ the world and for the headset, lets the scene settle, measures, quits the game a
 configuration. Either you sit in the headset, look straight ahead and press nothing, or, with
 `--unattended`, nobody wears it: SteamVR is told not to pause while the headset is off, and the game takes
 the head as level and facing forward, so the headset can lie anywhere as long as it is not moved. The
-unattended view is not the one a person had, so compare unattended runs only with each other.
+unattended view is not the one a person had, so compare unattended runs only with each other. An
+unattended game also shows none of the messages that hide the world until somebody answers them: with
+its controllers asleep, a headset looks to the game like one played with keyboard and mouse, and the
+tutorial for that once filled a whole series ([patch 10](../patches/10-bench-level-head.patch)). The
+report calls out a run in which the engine had nothing to cull.
 
 ```sh
 # on the headset (SSH or Konsole)

@@ -66,6 +66,17 @@ for n in range(403):
 open(sys.argv[1], "w").write("\n".join(out) + "\n")
 PY
 printf 'Total..................  1000 presents.    0 dropped.  100 reprojected\nGame Info..............FPS Average Target 100  ApplicationTime CPU: 5.000ms / GPU: 6.000ms\n' >"$T/bench/03-nearly/steamvr.txt"
+# A run in which a pop-up hid the world: frames arrive, but culling takes a tenth of a millisecond.
+mkdir -p "$T/bench/04-void"
+python3 - "$T/bench/04-void/frames.osgstats" <<'PY'
+import sys
+out, t = [], 10.0
+for n in range(403):
+    t += 0.01
+    out += ["Stats Viewer FrameNumber %d" % n, "    Frame duration\t0.01", "    Reference time\t%g" % t,
+            "Stats Camera FrameNumber %d" % n, "    Cull traversal time taken\t0.0001", "    Draw traversal time taken\t0.002"]
+open(sys.argv[1], "w").write("\n".join(out) + "\n")
+PY
 python3 "$TOOL" report "$T/bench" --window 2 >"$T/report.txt" 2>&1
 check "report: runs" test -s "$T/report.txt"
 nearly() { awk -v want="$1" 'NR==1 {for (i=1;i<=NF;i++) if ($i==want) c=i} /^03-nearly/ {print $c}' "$T/report.txt"; }
@@ -82,6 +93,8 @@ check "  the engine's GPU timer is its own column (18.0)" test "$(col gpu_engine
 check "  cull and draw from the camera block" test "$(col cull_ms)" = 3.0 -a "$(col draw_ms)" = 10.0
 check "  resolution and focus" test "$(col eye)" = 1728x1728 -a "$(col focused)" = yes
 check "  a run without focus is flagged" grep -q '^02-notworn *NO' "$T/report.txt"
+check "  a run whose engine culled next to nothing is called out: no world was on screen" grep -q -E '^note: 04-void: .*0\.1 ms' "$T/report.txt"
+check "  and only that run" test "$(grep -c '^note: .*culling' "$T/report.txt")" = 1
 
 # --- snapshot: a made-up /proc with a thread whose name has spaces and brackets in it
 mkdir -p "$T/proc/500/task/500" "$T/proc/500/task/501" "$T/proc/500/task/502"

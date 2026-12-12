@@ -19,6 +19,10 @@
   values back to `auto` in your own `settings.cfg`.
 - The game no longer crashes with anti-aliasing switched on (the crash was in that same copy). It is too
   slow to recommend: 2× costs more than the panels' full resolution would.
+- Two passes that did nothing are gone from every frame. Each eye's finished picture is drawn straight
+  into SteamVR's image, where it used to be drawn into a buffer and copied (patch 12). The HUD's and the
+  menus' textures are no longer drawn with multisampling they had by accident (patch 13). Together 0.7 ms
+  of a frame's 8.7 ms of GPU time among the trees outside Pelagiad.
 
 Not yet looked at in a headset.
 

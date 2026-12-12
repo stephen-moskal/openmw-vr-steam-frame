@@ -403,6 +403,13 @@ def report(bench_dir, window):
     print("threads, and all threads together; busiest%: how much of one core the busiest thread used. Waiting")
     print("is not counted, so these compare configurations even when SteamVR holds them all at one frame rate")
     print("('benchtool.py threads RUN_DIR' names the threads).")
+    # A game that shows a pop-up "in the void", a menu over nothing or a loading screen still delivers its
+    # frames, and very cheap ones: a whole series once measured the tutorial pop-up. The engine's culling
+    # time gives it away.
+    for r in rows:
+        if r.get("cull_ms") is not None and r["cull_ms"] < 0.3:
+            print("note: %s: %.1f ms a frame of culling: no world was on screen (a pop-up, a menu, a loading screen?)."
+                  " Disregard that run." % (r["label"], r["cull_ms"]))
     return rows
 
 

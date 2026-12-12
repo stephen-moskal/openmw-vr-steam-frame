@@ -235,6 +235,9 @@ while IFS='|' read -r -u 3 label overrides envs vrs; do
         [ "$UNATTENDED" = 1 ] && echo 'export OPENMW_VR_LEVEL_HEAD=1'
         # As the real launcher does (setup.sh); a run with 'LD_PRELOAD=' in its environment column goes without.
         [ -f "$game/lib/no_trace_marker.so" ] && echo "export LD_PRELOAD='$game/lib/no_trace_marker.so'\${LD_PRELOAD:+:\$LD_PRELOAD}"
+        # As the real launcher does: the graphics driver measures which way of drawing a pass is faster. A
+        # run with TU_AUTOTUNE_ALGO=bandwidth in its environment column gets the driver's own default.
+        echo 'export TU_AUTOTUNE_ALGO=profiled'
         [ -n "$gputrace" ] && echo "export MESA_GPU_TRACES=print_csv MESA_GPU_TRACEFILE='$run/gpu-trace.csv'"
         for e in $envs; do case $e in game=*|console=*|gputrace=*) ;; *) echo "export $e" ;; esac; done
         echo "exec '$game/openmw_vr' --load-savegame '$SAVE'${console:+ --script-run '$console'}"

@@ -1,0 +1,17 @@
+# Series 23: the candidate for 1.3.0 as it ships, in ten places: 2160x2160 per eye from the settings file
+# next to the game, patches 11 to 13 in the engine, and the graphics driver's tuner set to measure
+# (TU_AUTOTUNE_ALGO=profiled, which the launcher sets and bench.sh sets as the launcher does). Nothing is
+# overridden except in the one run that hands the tuner back to the driver's default. Traced.
+#   label | settings.cfg overrides | environment | SteamVR's settings for the game
+trees             | | gputrace=1 | preferredRefreshRate=72
+balmora-street    | | gputrace=1 console=places/balmora-street.console | preferredRefreshRate=72
+vivec-canton      | | gputrace=1 console=places/vivec-canton.console | preferredRefreshRate=72
+ald-ruhn-town     | | gputrace=1 console=places/ald-ruhn-town.console | preferredRefreshRate=72
+sadrith-mora-town | | gputrace=1 console=places/sadrith-mora-town.console | preferredRefreshRate=72
+caldera-town      | | gputrace=1 console=places/caldera-town.console | preferredRefreshRate=72
+suran-town        | | gputrace=1 console=places/suran-town.console | preferredRefreshRate=72
+seyda-neen-centre | | gputrace=1 console=places/seyda-neen-centre.console | preferredRefreshRate=72
+pelagiad-village  | | gputrace=1 console=places/pelagiad-village.console | preferredRefreshRate=72
+seyda-neen-shore  | | gputrace=1 console=places/seyda-neen.console | preferredRefreshRate=72
+trees-driver-default | | gputrace=1 TU_AUTOTUNE_ALGO=bandwidth | preferredRefreshRate=72
+trees-2           | | gputrace=1 | preferredRefreshRate=72

@@ -97,7 +97,7 @@ How OpenMW-VR's bindings work, for anyone changing them:
 ## Graphics
 
 - OpenGL is **Mesa's Zink** (OpenGL on Vulkan) over **Turnip**, the Adreno 750 Vulkan driver, from Valve's
-  `deckard-mesa` 26.3.0-devel. GLX on gamescope's Xwayland reports OpenGL 4.6 in both core and
+  `deckard-mesa` (26.3.0-devel on SteamOS 0.4.3, 27.0.0-devel on 0.5.11). GLX on gamescope's Xwayland reports OpenGL 4.6 in both core and
   compatibility profiles. EGL and OpenGL ES 3.2 work too.
 - `zink_dri.so` is the only OpenGL driver installed; there is no freedreno GL driver to try instead.
 - Zink exposes `GL_OVR_multiview` and `GL_OVR_multiview2`, which matters for [performance](PERFORMANCE.md).
@@ -107,6 +107,14 @@ How OpenMW-VR's bindings work, for anyone changing them:
   uses successfully, which is what made us confident it would work.
 - **SteamVR on the Frame handles OpenGL image orientation correctly.** Don't flip OpenGL swapchain images;
   see [the upside-down menus](#upside-down-menus-and-a-misleading-fix) below.
+- **Turnip can tell what it did, and be told how to draw.** `MESA_GPU_TRACES=print_csv` with
+  `MESA_GPU_TRACEFILE=<file>` writes every render pass with the GPU's own timestamps (`scripts/bench.sh`
+  uses it, [BENCH.md](BENCH.md#what-the-gpu-did-gputrace1)). `TU_AUTOTUNE_ALGO` chooses how the driver
+  decides between drawing a pass in tiles and drawing it directly (`bandwidth`, the default, `profiled`,
+  `profiled_imm`, `prefer_sysmem`, `prefer_gmem`), `TU_AUTOTUNE_FLAGS` has `big_gmem`, `tune_small` and
+  `preempt_optimize`, and `TU_DEBUG` has `sysmem`, `gmem`, `nolrz` and more. The names are read out of
+  SteamOS 0.5.11's driver; an unknown value is answered with a warning and the default. The launcher
+  sets `TU_AUTOTUNE_ALGO=profiled`, [for a quarter of the GPU time](PERFORMANCE.md#tiled-or-direct).
 
 ## Why a native ARM64 build, and what about FEX
 

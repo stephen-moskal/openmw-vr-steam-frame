@@ -2,27 +2,30 @@
 
 ## 1.3.0 (in preparation)
 
-### A sharper picture, at the frame rate of 1.2.0
+### The panels' full resolution, at the frame rate of 1.2.0
 
-- Each eye is drawn at 1920×1920, where 1.2.0 drew SteamVR's recommended 1728×1728: 23% more pixels.
-  Textures are filtered trilinearly with 16× anisotropy, which shows on the ground ahead of you. These are
-  defaults in the `settings.cfg` shipped next to the game; your own `settings.cfg` overrides them (set the
-  four `[VR] ... eye resolution` values to `auto` for SteamVR's size).
-- What pays for it is a change in the engine (patch 11): it no longer copies the whole depth buffer in
-  the middle of every frame when nothing reads the copy. On the Frame's tile-based GPU that copy cost a
-  third of a frame's GPU time among trees. Measured unattended at 72 Hz, with the new defaults: 2–3% of
-  the frames reprojected among the trees outside Pelagiad and 0–1% in Balmora and Vivec, in the
-  Performance and in the Balanced profile.
-- 90 Hz: at SteamVR's own 1728×1728 it now holds on open ground as well as in towns (among trees it still
-  does not). At the new 1920×1920 it does not hold on open ground either (22% reprojected on the shore at
-  Seyda Neen), so 72 Hz stays the default. If you set the game up for 90 Hz, set the four eye-resolution
-  values back to `auto` in your own `settings.cfg`.
-- The game no longer crashes with anti-aliasing switched on (the crash was in that same copy). It is too
-  slow to recommend: 2× costs more than the panels' full resolution would.
-- Two passes that did nothing are gone from every frame. Each eye's finished picture is drawn straight
-  into SteamVR's image, where it used to be drawn into a buffer and copied (patch 12). The HUD's and the
-  menus' textures are no longer drawn with multisampling they had by accident (patch 13). Together 0.7 ms
-  of a frame's 8.7 ms of GPU time among the trees outside Pelagiad.
+- Each eye is drawn at the panels' own 2160×2160, where 1.2.0 drew SteamVR's recommended 1728×1728: half
+  as many pixels again. Textures are filtered trilinearly with 16× anisotropy, which shows on the ground
+  ahead of you. These are defaults in the `settings.cfg` shipped next to the game; your own
+  `settings.cfg` overrides them (set the four `[VR] ... eye resolution` values to `auto` for SteamVR's
+  size).
+- What pays for it:
+  - The graphics driver is asked to measure which of its two ways of drawing is faster for each render
+    pass, and then draws the game's scene directly, not tile by tile: a quarter less GPU time. The
+    launcher sets this (`TU_AUTOTUNE_ALGO=profiled`), so **run `setup.sh` again after updating**.
+  - The engine no longer copies the whole depth buffer in the middle of every frame when nothing reads
+    the copy (patch 11).
+  - Two passes that did nothing are gone from every frame: each eye's finished picture is drawn straight
+    into SteamVR's image, where it used to be drawn into a buffer and copied (patch 12), and the HUD's
+    and the menus' textures are no longer drawn with multisampling they had by accident (patch 13).
+- Measured unattended at 72 Hz, as shipped: no frame reprojected in Balmora, Vivec, Ald-ruhn, Sadrith
+  Mora, Caldera, Suran, Seyda Neen and Pelagiad, and 0–1% among the trees outside Pelagiad. A frame
+  there takes the GPU 6.8 ms at 2160×2160 where it took 8.0 at 1728×1728 the evening before.
+- 90 Hz has become a real choice: at 1920×1920 nothing is reprojected in towns and on open ground, 2–4%
+  among trees (43% before). 72 Hz stays the default. For 90 Hz run `setup.sh --refresh-rate 90` and set
+  the four eye-resolution values to 1920 in your own `settings.cfg`.
+- The game no longer crashes with anti-aliasing switched on (the crash was in the depth copy). It is
+  still too slow to recommend.
 
 Not yet looked at in a headset.
 

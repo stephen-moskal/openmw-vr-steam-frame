@@ -17,7 +17,7 @@
 #                        launcher leaves SteamVR alone, which runs a game it has no setting for at 72 Hz,
 #                        the rate the game kept in every place we measured (docs/PERFORMANCE.md). 80 and
 #                        90 are the others to try; for those, also set the four "[VR] ... eye resolution"
-#                        values to auto in your settings.cfg (this build's default of 1920 is for 72 Hz). A rate set this way stays in SteamVR when the option
+#                        values to 1920 in your settings.cfg (this build's default of 2160 is for 72 Hz). A rate set this way stays in SteamVR when the option
 #                        is dropped: to go back, run setup.sh once with --refresh-rate 72 and start the
 #                        game.
 #   --uninstall          removes the launcher and says what else is on the headset; saves and settings
@@ -178,6 +178,12 @@ $(if [ "$PRELOAD_OK" = 1 ]; then cat <<SHIM
 [ -f "$OPENMW_DIR/lib/no_trace_marker.so" ] && export LD_PRELOAD="$OPENMW_DIR/lib/no_trace_marker.so\${LD_PRELOAD:+:\$LD_PRELOAD}"
 SHIM
 fi)
+# The graphics driver (Mesa's Turnip) draws a render pass either tile by tile in the GPU's own memory or
+# straight into the image, and a tuner in it chooses. Left to estimate, the tuner tiles this game's
+# scene; asked to measure both ways and keep the faster, it draws the scene directly, which takes a
+# quarter less GPU time (docs/PERFORMANCE.md). A choice you have made yourself is kept; take the line
+# out to leave the driver to itself.
+export TU_AUTOTUNE_ALGO="\${TU_AUTOTUNE_ALGO:-profiled}"
 exec "$OPENMW_DIR/openmw_vr" "\$@"
 EOF
 chmod +x "$LAUNCHER"

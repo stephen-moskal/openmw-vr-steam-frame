@@ -133,7 +133,9 @@ A lower resolution or a shorter view distance buy more, at a visible price; they
 
 ## After 1.2.0: a sharper picture
 
-In preparation for release 1.3.0, measured the same evening (series 11 to 17). With the frame rate
+In preparation for release 1.3.0, measured the same evening (series 11 to 17). The size this section
+settles on, 1920×1920 per eye, was overtaken the next day: with [the driver drawing the scene
+directly](#tiled-or-direct) the default is the panels' own 2160×2160. With the frame rate
 settled, the question became what the freed time can buy. Everything here is at 72 Hz among the trees
 outside Pelagiad, the view that costs the GPU most, unless a place is named.
 
@@ -251,24 +253,75 @@ It costs nothing we can measure: at 1728×1728 the eye that is cut up takes 3.35
 | Texture filtering as OpenMW ships it (4× anisotropy, nearest mipmap) | 8.64 ms | 5% |
 | **The driver draws every pass straight into its image, not in tiles (`TU_DEBUG=sysmem`)** | **6.55 ms** | **1%** |
 
-Two results to follow up, neither adopted yet:
+One more thing in that table is not followed up yet: **`lighting method = shaders`** costs the GPU the
+same and the CPU less, 5.9 ms of main-thread time a frame where the default takes 7.4, and 19.6 ms over
+all threads where it takes 21.9. The rest of this section is what was done about the others.
 
-- **Tiled or direct.** A quarter of the frame's GPU time goes when the driver does not tile. A tile-based
-  GPU draws a pass once per tile, and with 3000 small draw calls and cheap pixels the repetition costs
-  more than the tiling saves. The scene passes fall from 6.8 to 4.7 ms; SteamVR dropped no frame in that
-  run. It is one run in one place, with a debug switch. The driver chooses per pass with a tuner that has
-  settings of its own, some of them (by their names) to keep a pass short enough for SteamVR's compositor
-  to interrupt it, which matters in VR and which a forced direct pass of 2.4 ms gives up. Which setting
-  gets the gain, in which places, and how it looks in the headset is the next series
-  ([`21-render-mode.matrix`](../config/bench/21-render-mode.matrix)).
-- **`lighting method = shaders`** costs the GPU the same and the CPU less: 5.9 ms of main-thread time a
-  frame where the default takes 7.4, and 19.6 ms over all threads where it takes 21.9.
+**Two passes that did nothing** are gone (patches [12](../patches/12-draw-into-the-runtime-image.patch)
+and [13](../patches/13-vr-menu-textures-without-multisampling.patch)). Each eye's finished picture is
+drawn straight into SteamVR's image: with the old copy switched back on the same build takes 8.45 ms a
+frame, without it 8.0. And the HUD's texture had been multisampled by accident: the engine asked for
+"1 sample", which OpenSceneGraph takes for multisampling and the driver rounds up to two. It cost
+0.31 ms a frame and costs 0.06.
+
+### Tiled or direct
+
+A tile-based GPU draws a render pass once per tile, in a small fast memory of its own, which saves
+memory traffic where pixels are drawn over many times. This game's scene is 3000 small draw calls with
+cheap pixels, and going through them once for each of 12 to 16 tiles costs more than the tiling saves.
+The driver chooses per pass with a tuner, and by default the tuner estimates from the amount of data.
+Series 21 tried its other settings (the trees, 1920×1920, a build with patches 12 and 13):
+
+| Driver setting | GPU time of a frame | Reprojected |
+|---|---|---|
+| Default (`TU_AUTOTUNE_ALGO=bandwidth`) | 8.0 ms | 1–3% |
+| **`TU_AUTOTUNE_ALGO=profiled`: measure both ways, keep the faster** | **5.9 ms** | **0%** |
+| The same with `TU_AUTOTUNE_FLAGS=preempt_optimize` | 6.0 ms | 0% |
+| `TU_AUTOTUNE_ALGO=profiled_imm` | 6.6 ms | 0% |
+| `TU_AUTOTUNE_ALGO=prefer_sysmem` | 5.9 ms | 0% (the run lost focus for five seconds) |
+| Every pass direct, by debug switch (`TU_DEBUG=sysmem`) | 5.9 ms | 0% |
+| `TU_AUTOTUNE_FLAGS=preempt_optimize` alone | 8.0 ms | 1% |
+| `TU_AUTOTUNE_FLAGS=big_gmem` | 14.6 ms | 50% (held at 36 fps) |
+
+With `profiled` the driver finds by itself that the two scene passes are faster drawn directly (4.7 ms
+where tiling takes 6.8). Now and then it tries the other way again, which shows in the 95th percentile
+of the frame's time (6.6 ms) and nowhere else. From 1.3.0 the launcher that `setup.sh` writes sets it; a
+value already in the environment is kept. SteamVR dropped no frame in any of these runs.
+
+What a bench cannot show: SteamVR's compositor has to interrupt the game's drawing at every refresh, and
+it can do that between tiles more finely than inside one long pass. Some of the tuner's options exist
+(by their names) to keep that interruption prompt. Whether the picture stays as steady under the head
+with direct passes of 2 to 3 ms is for a session in the headset to judge.
+
+**What it buys** (series 22 and 23; the last of them is the configuration as it ships, nothing
+overridden):
+
+| Place | 2160×2160 per eye at 72 Hz | 1920×1920 at 90 Hz |
+|---|---|---|
+| Trees outside Pelagiad | 6.7–7.0 ms, 0–1% reprojected | 6.1 ms, 4% (at 1728×1728: 5.5 ms, 2%) |
+| Balmora, riverside street | 5.2 ms, 0% | 4.7 ms, 0% |
+| Seyda Neen, the shore | 6.3–6.9 ms, 0% | 5.6 ms, 0% |
+| Suran | 6.6 ms, 0% | |
+| Seyda Neen, the village | 5.8 ms, 0% | |
+| Pelagiad, the village | 5.6 ms, 0% | |
+| Caldera | 5.5 ms, 0% | |
+| Sadrith Mora | 4.9 ms, 0% | |
+| Ald-ruhn | 4.8 ms, 0% | |
+| Vivec, top of a canton | 4.0 ms, 0% | |
+
+The same trees at 2160×2160 with the driver's default tuner: 9.2 ms and 13–26% reprojected.
+
+So the default size is now the panels' own: 2160×2160 per eye, half as many pixels again as release
+1.2.0 draws (56% more), at its reprojection. In SteamOS's Balanced profile it is the same: nothing
+reprojected among the trees, in Suran, on the shore and in Balmora (series 24). 90 Hz has become a real
+choice at 1920×1920: clean in towns and on open ground, 2–4% among trees, where it was 43%.
 
 ## Setting the refresh rate
 
 SteamVR runs a game it has no setting for at 72 Hz, although the headset's own default is 90, and 72 is
 what the measurements above recommend. To try another rate, run `setup.sh --refresh-rate 90` (and, from
-1.3.0, set the eye resolution back to `auto`, see [below](#after-120-a-sharper-picture)): the
+1.3.0, set the four eye-resolution values to 1920 in your `settings.cfg`, see
+[what it buys](#tiled-or-direct)): the
 launcher then keeps SteamVR's rate for the game at that value, checking at every start. The rate stays in
 SteamVR when the option is dropped; `setup.sh --refresh-rate 72` and one start of the game put the
 default back. The rate is a per-game setting of SteamVR and can be read and set by hand with SteamVR's
@@ -393,36 +446,37 @@ made in Performance mode unless they say Balanced.
 The recommended [`settings.cfg`](../config/settings.cfg) changes only the font size and turns off the mirror
 window, and [`config/game-settings.cfg`](../config/game-settings.cfg), shipped next to the game, turns off
 the [transparent postpass](#the-transparent-postpass) and, from 1.3.0, sets
-[1920×1920 per eye and sharper texture filtering](#after-120-a-sharper-picture). OpenMW's defaults were already light: shadows, water shader and refraction, distant terrain,
+[the panels' 2160×2160 per eye](#tiled-or-direct) and
+[sharper texture filtering](#after-120-a-sharper-picture); the launcher sets the graphics driver's tuner
+(`TU_AUTOTUNE_ALGO=profiled`). OpenMW's defaults were already light: shadows, water shader and refraction, distant terrain,
 groundcover, post-processing and anti-aliasing are all off; view distance is 7168 units; up to 8 lights per
 object; anisotropic filtering 4×.
 
 ## Next steps
 
-Release 1.2.0 is the configuration of the first sections; [the section above](#after-120-a-sharper-picture)
-is on the `optimizations` branch for 1.3.0 and has not been looked at in a headset yet. Still owed to
-both: a longer played session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`.
+Release 1.2.0 is the configuration of the first sections. What the two sections on
+[the picture](#after-120-a-sharper-picture) and on [the GPU's frame](#what-the-gpu-does-in-a-frame)
+describe is on the `optimizations` branch for 1.3.0.
 
-What is left, in the order the measurements suggest. The GPU is the first limit outdoors, the CPU is not,
-and [the GPU's time is now itemised](#what-the-gpu-does-in-a-frame):
+- **A session in the headset comes first.** Everything for 1.3.0 was measured with nobody wearing it.
+  To be judged by eye: the picture at 2160×2160, whether it stays steady under the head now that the
+  driver draws the scene in two long passes, the HUD and the menus without multisampling, and a longer
+  played session on the [bench route](BENCH.md), recorded with `scripts/measure.sh`.
 
-- **Tiled or direct**: up to 2 ms of a frame's 8.7, by a setting of the driver. To be confirmed in more
-  places and in the headset before anything ships.
-- **The two copies at the end of the frame**: 0.5 ms each for both eyes. Each eye's finished picture is
-  drawn into a per-eye buffer and copied from there into SteamVR's image. Drawing it straight into
-  SteamVR's image would save the second; the engine's own comments consider it.
-- **The HUD's texture**: 0.3 ms, drawn again in every frame whether it changed or not.
+What is left after that, in the order the measurements suggest. Among the trees at 2160×2160 a frame
+takes 6.8 ms of the 9 or so there are at 72 Hz:
+
+- **Spend what is left**: a longer view distance, cheaper variants of shadows and of the water shader
+  (each too heavy as it comes). One change per bench series, judged by SteamVR's reprojection count.
+- **90 Hz among trees**: 2–4% reprojected at 1920×1920. Half a millisecond would settle it.
+- **The last full-screen pass**: each eye's scene is drawn into a buffer and from there into SteamVR's
+  image (0.5 to 0.6 ms for both eyes). With post-processing off the scene could be drawn into SteamVR's
+  image at once.
 - **Hidden-area mask.** The driver reports 15.64% of each eye as hidden by the lenses; the runtime
-  offers `XR_KHR_visibility_mask` and the engine shades those pixels anyway. Worth at most that share of
-  the time spent drawing tiles.
+  offers `XR_KHR_visibility_mask` and the engine shades those pixels anyway.
 - **`lighting method = shaders`**: 1.5 ms less main-thread time a frame; needs a look at the lighting.
-- **Spend what is left**: the last step of resolution (2048 or the panels' 2160 needs the GPU time among
-  trees to fall by another third), a longer view distance, cheaper variants of shadows and of the water
-  shader. One change per bench series, judged by SteamVR's reprojection count.
 - **Multiview**: it runs now and frees a quarter of the CPU time ([above](#multiview)); a look in the
   headset decides whether it moves from its branch into the release.
-- **90 Hz.** With patch 11 and 1728×1728 it is held in towns and on open ground (0–1% on a hillside and on
-  the shore), and still not among trees (43%); at the new default of 1920×1920 not on open ground either.
 
 Later, and only if the numbers ask for it:
 
@@ -430,7 +484,7 @@ Later, and only if the numbers ask for it:
   OpenSceneGraph walking its list of shader uniforms for every object drawn, most of which have not
   changed.
 - **Cheaper VR menus.** Every visible VR menu layer is drawn into its own 1024×1024 texture every frame,
-  even when nothing changed.
+  even when nothing changed. Since patch 13 that is 0.06 ms a layer.
 - **Build flags**: tuning for the Cortex-X4 and A720 cores, link-time optimisation.
 - **Foveated rendering and frame synthesis** (`XR_FB_foveation`, `XR_FB_space_warp`,
   `XR_EXT_frame_synthesis` are offered by the runtime).

@@ -303,3 +303,13 @@ Still 2026-12-11, for release 1.3.0; all of it with nobody in the headset.
   ([TECHNICAL-NOTES](TECHNICAL-NOTES.md#a-second-steam-and-steamos-resetting-the-first)). The owner saw
   an error and restarted the headset; nothing was lost. The script now refuses to launch without the
   session's Steam and stops a series at the first run that does not start.
+- **12-12 10:40–11:00** With the owner's word, the driver series again, and nine runs of nothing: after
+  the restart the controllers were asleep, the game took itself for one played with keyboard and mouse,
+  and its tutorial for that hid the world. A screenshot showed it; the unattended switch now drops such
+  messages and the report calls out a run that culled nothing.
+- **12-12 11:00–11:15** Series 21 on the real scene, with two new patches in the build: the copy of each
+  eye into SteamVR's image is gone (0.45 ms), the HUD's accidental multisampling too (0.25 ms), and the
+  driver's tuner, told to measure, draws the scene directly: 5.9 ms a frame where the morning had 8.7.
+- **12-12 11:15–12:00** What that buys (series 22 to 24): the panels' own 2160×2160 at 72 Hz in ten
+  places with nothing reprojected but a percent among the trees, and 90 Hz at 1920×1920 in towns. The
+  defaults follow. All of it measured, none of it seen.

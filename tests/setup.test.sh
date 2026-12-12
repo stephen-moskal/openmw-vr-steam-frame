@@ -166,4 +166,14 @@ check "a release under a path with a space still sets up" test -x "$h/openmw-vr/
 check "  setup says the trace-marker library cannot be loaded from there" grep -q -i "trace-marker library cannot be loaded" "$T/spaced.out"
 check "  the launcher starts the game without it" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "preload= args="
 
+# --- the launcher and the graphics driver's tuner. Mesa's Vulkan driver chooses between two ways of
+# drawing a render pass; the launcher asks it to measure both and keep the faster (docs/PERFORMANCE.md).
+# A choice already in the environment is the player's and is kept.
+cp -a "$T/game" "$T/game-tuner"
+printf '#!/bin/bash\necho "tuner=${TU_AUTOTUNE_ALGO:-}"\n' >"$T/game-tuner/openmw_vr"
+h=$(new_home tuner main)
+check "a release sets up (the driver's tuner)" run "$h" "$T/game-tuner"
+check "  its launcher asks the graphics driver to measure both ways of drawing" test "$("$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "tuner=profiled"
+check "  a choice made in the environment is kept" test "$(TU_AUTOTUNE_ALGO=bandwidth "$h/openmw-vr/OpenMW-VR" 2>/dev/null)" = "tuner=bandwidth"
+
 if [ "$failures" = 0 ]; then echo "setup.sh: all tests passed"; else echo "setup.sh: $failures test(s) failed"; exit 1; fi

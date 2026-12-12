@@ -28,7 +28,10 @@ another place ([`config/bench/places`](../config/bench/places/README.md) has fil
 warning: look at a screenshot of the view before trusting the name), and `LD_PRELOAD=` starts it without the
 [trace-marker library](PERFORMANCE.md#what-held-the-game-at-half-rate) the launcher normally loads; the
 fourth column sets the refresh rate (`preferredRefreshRate=90`) or the resolution
-(`resolutionOverride=2064`) SteamVR gives the game. Each run takes a little over a minute. Always include
+(`resolutionOverride=2064`) SteamVR gives the game. The launcher the script writes for a run sets the
+graphics driver's tuner as the real launcher does since 1.3.0 (`TU_AUTOTUNE_ALGO=profiled`);
+`TU_AUTOTUNE_ALGO=bandwidth` in a run's environment column gives the driver's own default back. Each run
+takes a little over a minute. Always include
 the baseline twice or more, spread through the series: the difference between its runs is the noise, and a
 change smaller than that is not a result. Your `settings.cfg`, the launcher and SteamVR's settings are put
 back when the series ends (`bench.sh --help` has the one limit).

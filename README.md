@@ -57,7 +57,7 @@ passes that did nothing are gone from every frame.
 |---|---|
 | Native aarch64 build on the headset, about 35 minutes | 90 Hz among trees: a few frames in a hundred still arrive late, so 72 Hz stays the default ([performance notes](docs/PERFORMANCE.md)) |
 | OpenXR through SteamVR's ARM64 runtime, OpenGL via Zink | Shadows, the water shader and distant land: each is still too heavy as OpenMW ships it |
-| Frame rate: 72 frames a second at SteamVR's 72 Hz, with next to none of them reprojected in the places measured (the releases before 1.2.0 ran at 36) | |
+| Frame rate: 72 frames a second at SteamVR's 72 Hz, with next to none of them reprojected in the places measured (the releases before 1.2.0 ran at 36) | Menu windows that stand side by side cut into each other; in a shop your inventory hides the price ([roadmap](docs/ROADMAP.md#131-windows-that-do-not-cut-into-each-other)) |
 | Resolution: the panels' own 2160×2160 per eye from release 1.3.0 (1.2.0: 1728×1728) | |
 | Head and hand tracking; every button of the Frame controllers through their own OpenXR profile ([controls](docs/CONTROLS.md)) | Menus are driven with the laser pointer only; the D-pad and sticks don't move through them |
 | VR main menu, HUD, inventory, dialogue; launching from the Steam library | To open a door or pick something up you hold the grip for the pointer first; A alone does nothing |
@@ -255,6 +255,7 @@ removes the launcher and lists what else is on the headset; it never deletes sav
 | Issue | Effect | Status |
 |---|---|---|
 | Releases 1.0 and 1.1.0 render at 33–40 fps | SteamOS's graphics driver writes a trace marker into the kernel at every draw call, which held the game at half the display rate; and the engine drew every transparent object twice | Fixed in release 1.2.0 by a small library the launcher loads ([`shim/no_trace_marker.c`](shim/no_trace_marker.c)) and a default setting ([`config/game-settings.cfg`](config/game-settings.cfg)); measurements and what is still open in [PERFORMANCE.md](docs/PERFORMANCE.md) |
+| Windows cut into each other | With two wide windows open (barter, a container, a companion) each hides a strip of the other, 23 cm wide; in the merchant's window that strip holds the price controls. The inventory and the character window overlap too | The windows stand 45° apart whatever their width, and [patch 03](patches/03-larger-vr-ui.patch) made them wider. Found after 1.3.0; the cause and the plan for 1.3.1 are in the [roadmap](docs/ROADMAP.md#131-windows-that-do-not-cut-into-each-other) |
 | Menus are pointer-only; activating needs the pointer | The D-pad and sticks don't navigate menus, and A does nothing unless the grip is held | OpenMW-VR's design; planned for a later release ([CONTROLS.md](docs/CONTROLS.md)) |
 | Soft image | Releases up to 1.2.0 draw 1440 or 1728 pixels per eye on a 2160-pixel panel | Release 1.3.0 draws the panels' own 2160×2160 with sharper texture filtering ([PERFORMANCE.md](docs/PERFORMANCE.md#tiled-or-direct)) |
 | Small, soft UI text | Morrowind's UI is small in VR | Font size 18 (OpenMW's maximum) and VR panels a third larger ([patch 03](patches/03-larger-vr-ui.patch)) |
@@ -311,6 +312,7 @@ its complete source. Run `scripts/check.sh` first.
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Measurements, what held the frame rate at half, what a frame costs the GPU and how it got cheaper, and what is next |
 | [`docs/BENCH.md`](docs/BENCH.md) | How to measure: a series of configurations in one sitting, and the route to play |
 | [`CHANGELOG.md`](CHANGELOG.md) | What each release changed |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Where the mod stands, what is known to be wrong, and what comes next |
 | [`docs/JOURNAL.md`](docs/JOURNAL.md) | Chronological log of how this install came together |
 | [`docs/RELEASE-README.md`](docs/RELEASE-README.md) | README shipped inside the binary release |
 | [`docs/attic/`](docs/attic) | Superseded patches from earlier attempts, kept for reference |

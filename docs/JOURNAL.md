@@ -325,3 +325,9 @@ Still 2026-12-11, for release 1.3.0; all of it with nobody in the headset.
   the depth copy was SteamVR's figure, not the frame.
 - **12-12 12:40–13:10** The fixes, each with a test first; the bench's guards got a test of their own
   that runs against stand-ins. Release 1.3.0 built, packaged, installed and started through Steam.
+- **12-12, afternoon** From the owner's play: menu windows side by side cut into each other, and in
+  a shop the price sits behind your own inventory. The source says why. Windows stand
+  45° apart on an arc whatever their width, a slot of 0.83 m, and the wide ones are 1.29 m since
+  patch 03 made the menus larger (0.97 m upstream, so the fault is older than the patch and milder
+  there). Development pauses here to hear from people who use the mod; the fix is release 1.3.1 in
+  the [roadmap](ROADMAP.md).
